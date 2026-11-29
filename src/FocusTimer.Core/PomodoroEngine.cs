@@ -30,6 +30,9 @@ public sealed record ActiveFocus(string Id, DateTime Start, int PlannedMin, doub
 /// </summary>
 public sealed class PomodoroEngine(IClock clock)
 {
+    /// <summary>Un enfoque detenido antes de esto se descarta (toque accidental de Start): no se registra.</summary>
+    public static readonly TimeSpan MinLoggedFocus = TimeSpan.FromSeconds(30);
+
     private DateTimeOffset _deadline;          // válido si corre y no está en pausa
     private TimeSpan _remainingWhenPaused;     // válido en pausa
     private string _sessionId = "";
@@ -97,12 +100,16 @@ public sealed class PomodoroEngine(IClock clock)
         return true;
     }
 
-    /// <summary>Detiene. Un enfoque detenido se registra con completed=false. Un descanso detenido no se registra.</summary>
+    /// <summary>
+    /// Detiene. Un enfoque detenido se registra con completed=false, salvo si duró menos de
+    /// <see cref="MinLoggedFocus"/> (se descarta). Un descanso detenido no se registra.
+    /// </summary>
     public bool Stop()
     {
         Tick();
         if (Phase == Phase.Idle) return false;
-        var record = Phase == Phase.Focus ? BuildRecord(clock.Now, completed: false) : null;
+        var record = Phase == Phase.Focus && PlannedDuration - Remaining >= MinLoggedFocus
+            ? BuildRecord(clock.Now, completed: false) : null;
         GoIdle(); // el estado cambia antes de avisar: un suscriptor que falle no deja el motor atascado
         if (record is not null) SessionFinished?.Invoke(record);
         return true;

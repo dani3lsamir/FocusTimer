@@ -53,7 +53,8 @@ public sealed class CheckpointStore(string path)
         try { cp = JsonSerializer.Deserialize(File.ReadAllText(Path), CoreJsonContext.Default.ActiveCheckpoint); }
         catch (JsonException) { }
         SessionRecord? rec = null;
-        if (cp is not null && !string.IsNullOrEmpty(cp.Id) && !knownIds().Contains(cp.Id))
+        if (cp is not null && !string.IsNullOrEmpty(cp.Id) &&
+            cp.ActualMin >= PomodoroEngine.MinLoggedFocus.TotalMinutes && !knownIds().Contains(cp.Id))
         {
             rec = new SessionRecord(cp.Id, cp.Start, cp.LastSeen, cp.PlannedMin, cp.ActualMin,
                 cp.Category, cp.Task, Completed: false);

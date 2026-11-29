@@ -41,6 +41,7 @@ public class Review2ReproTests
         var e = new PomodoroEngine(c);
         e.SessionFinished += _ => throw new IOException("disk");
         e.StartFocus("Work", "");
+        c.AdvanceMin(1);
         Assert.Throws<IOException>(() => e.Stop());
         Assert.Equal(Phase.Idle, e.Phase);
     }

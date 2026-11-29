@@ -9,7 +9,7 @@ Pequeño, **100 % sin conexión** y con muy poca memoria. Hecho en C# + .NET 10 
   Botones: *Start*, *Pause/Resume*, *Stop* y *Skip break*.
 - **Un clic para empezar**: *Start* usa la última categoría y la última tarea. La tarea es opcional
   (lista con las 10 más recientes). Enter también inicia.
-- **Registro**: cada sesión de enfoque se añade a `sessions.csv`. Una sesión detenida antes de tiempo se guarda con `completed=false`.
+- **Registro**: cada sesión de enfoque se añade a `sessions.csv`. Una sesión detenida antes de tiempo se guarda con `completed=false`, salvo si duró menos de 30 s (se considera un toque accidental y no se guarda).
   Los descansos no se registran.
 - **Avisos**: al terminar un enfoque o un descanso salen una notificación de Windows («Pomodoro done – take 5 min»)
   y el botón de la barra de tareas **parpadea hasta que abras la ventana**.
