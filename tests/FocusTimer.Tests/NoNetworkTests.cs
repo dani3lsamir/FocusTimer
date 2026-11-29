@@ -40,7 +40,11 @@ public class NoNetworkTests
     [Fact]
     public void App_projects_have_no_package_references()
     {
-        var hits = SourceFiles("*.csproj", "*.props", "*.targets")
+        // src/ completo + los .props/.targets de la raíz (se aplican a todos los proyectos).
+        var root = RepoRoot();
+        var rootBuildFiles = new[] { "*.props", "*.targets" }
+            .SelectMany(p => Directory.EnumerateFiles(root, p, SearchOption.TopDirectoryOnly));
+        var hits = SourceFiles("*.csproj", "*.props", "*.targets").Concat(rootBuildFiles)
             .Where(f => File.ReadAllText(f).Contains("PackageReference", StringComparison.OrdinalIgnoreCase))
             .ToList();
         Assert.Empty(hits);

@@ -17,8 +17,10 @@ public class ReviewReproTests
     [Fact]
     public void Edit_below_text_for_1h30_is_parseable()
     {
-        var text = DurationText.Format(TimeSpan.FromMinutes(90)).Replace(" min", ""); // lo que hace "Edit below" hoy
-        Assert.True(DurationText.TryParse(text, out _), $"'{text}' no se puede leer");
+        var text = DurationText.ToInput(TimeSpan.FromMinutes(90)); // lo que pone "Edit below"
+        Assert.True(DurationText.TryParse(text, out var d), $"'{text}' no se puede leer");
+        Assert.Equal(TimeSpan.FromMinutes(90), d);
+        Assert.True(DurationText.TryParse("1 h 30", out _)); // el texto que generaba la versión anterior
     }
 
     [Fact]

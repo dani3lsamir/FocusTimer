@@ -77,7 +77,7 @@ public sealed class AppSettings
         }
     }
 
-    /// <summary>Guarda (o actualiza, si el nombre ya existe) un timer. Devuelve un error en español o null.</summary>
+    /// <summary>Guarda (o actualiza, si el nombre ya existe) un timer. Devuelve un error (en inglés, se muestra en la UI) o null.</summary>
     public string? SaveTimerPreset(string name, TimeSpan duration)
     {
         name = (name ?? "").Trim();

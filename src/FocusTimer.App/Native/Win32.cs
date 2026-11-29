@@ -51,9 +51,6 @@ internal static partial class Win32
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int SetCurrentProcessExplicitAppUserModelID(string appId);
 
-    [LibraryImport("uxtheme.dll", StringMarshalling = StringMarshalling.Utf16)]
-    public static partial int SetWindowTheme(IntPtr hwnd, string? subAppName, string? subIdList);
-
     /// <summary>Hace parpadear el botón de la barra de tareas hasta que la ventana pase al frente (como WeChat).</summary>
     public static void FlashUntilFocused(IntPtr hwnd)
     {

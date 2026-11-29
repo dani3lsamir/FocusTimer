@@ -44,10 +44,14 @@ public sealed class SessionStore(string path)
         r.End.ToString(DateFormat, Inv),
         r.PlannedMin.ToString(Inv),
         r.ActualMin.ToString("0.##", Inv),
-        r.Category,
-        r.Task,
+        SingleLine(r.Category),
+        SingleLine(r.Task),
         r.Completed ? "true" : "false",
     ]);
+
+    /// <summary>Cada sesión ocupa exactamente una línea: los saltos de línea se guardan como espacios.</summary>
+    public static string SingleLine(string? s) =>
+        (s ?? "").Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ');
 
     /// <summary>Lee todas las sesiones. Las filas dañadas se saltan (y se cuentan), nunca se borran.</summary>
     public List<SessionRecord> ReadAll() => ReadAll(out _);
@@ -61,9 +65,12 @@ public sealed class SessionStore(string path)
         using var fs = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         Dictionary<string, int>? cols = null;
-        foreach (var row in Csv.Parse(reader))
+        // Línea a línea: una fila cortada dentro de comillas se salta sola y no oculta las siguientes.
+        string? line;
+        while ((line = reader.ReadLine()) is not null)
         {
-            if (row.Count == 1 && row[0].Length == 0) continue; // línea vacía
+            if (line.Length == 0) continue;
+            if (!Csv.TryParseLine(line, out var row)) { if (cols is not null) skippedRows++; continue; }
             if (cols is null)
             {
                 cols = new(StringComparer.OrdinalIgnoreCase);

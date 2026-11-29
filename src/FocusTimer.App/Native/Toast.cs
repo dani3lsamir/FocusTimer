@@ -20,6 +20,12 @@ internal static unsafe class Toast
     private static readonly Guid IID_IXmlDocument = new("F7F3A506-1E87-42D6-BCFB-B8C809FA5494");
 
     [DllImport("combase.dll")]
+    private static extern int RoInitialize(int initType);
+
+    [DllImport("combase.dll")]
+    private static extern void RoUninitialize();
+
+    [DllImport("combase.dll")]
     private static extern int WindowsCreateString([MarshalAs(UnmanagedType.LPWStr)] string src, uint length, out IntPtr hstring);
 
     [DllImport("combase.dll")]
@@ -48,8 +54,11 @@ internal static unsafe class Toast
     {
         var t = new Thread(() =>
         {
+            // El hilo ya es MTA; RoInitialize lo deja explícito (devuelve S_FALSE) y se equilibra con RoUninitialize.
+            int hr = RoInitialize(1 /* RO_INIT_MULTITHREADED */);
             bool ok;
             try { ok = Show(title, body); } catch (Exception) { ok = false; }
+            finally { if (hr >= 0) RoUninitialize(); }
             if (!ok) onFailure();
         }) { IsBackground = true, Name = "toast" };
         t.SetApartmentState(ApartmentState.MTA);
@@ -60,7 +69,7 @@ internal static unsafe class Toast
     {
         string xml =
             "<toast><visual><binding template=\"ToastGeneric\">" +
-            $"<text>{SecurityElement.Escape(title)}</text><text>{SecurityElement.Escape(body)}</text>" +
+            $"<text>{XmlText(title)}</text><text>{XmlText(body)}</text>" +
             "</binding></visual><audio src=\"ms-winsoundevent:Notification.Default\"/></toast>";
 
         IntPtr statics = 0, notifier = 0, xmlInsp = 0, xmlIo = 0, xmlDoc = 0, factory = 0, toast = 0;
@@ -93,6 +102,10 @@ internal static unsafe class Toast
                 if (p != 0) Marshal.Release(p);
         }
     }
+
+    /// <summary>Escapa &lt; &gt; &amp; y comillas, y quita caracteres de control que XML 1.0 no admite.</summary>
+    private static string XmlText(string s) =>
+        SecurityElement.Escape(new string(s.Where(c => c is '\t' or '\n' or '\r' || !char.IsControl(c)).ToArray())) ?? "";
 
     private static IntPtr Slot(IntPtr obj, int index) => (*(IntPtr**)obj)[index];
 

@@ -15,6 +15,32 @@ public static class Csv
 
     public static string FormatRow(IEnumerable<string> fields) => string.Join(",", fields.Select(Escape));
 
+    /// <summary>
+    /// Lee UNA línea física. Devuelve false si quedó una comilla sin cerrar (fila cortada a medias),
+    /// así una fila dañada no arrastra a las siguientes.
+    /// </summary>
+    public static bool TryParseLine(string line, out List<string> fields)
+    {
+        fields = [];
+        var field = new StringBuilder();
+        bool inQuotes = false;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char ch = line[i];
+            if (inQuotes)
+            {
+                if (ch != '"') field.Append(ch);
+                else if (i + 1 < line.Length && line[i + 1] == '"') { field.Append('"'); i++; }
+                else inQuotes = false;
+            }
+            else if (ch == '"' && field.Length == 0) inQuotes = true;
+            else if (ch == ',') { fields.Add(field.ToString()); field.Clear(); }
+            else field.Append(ch);
+        }
+        fields.Add(field.ToString());
+        return !inQuotes;
+    }
+
     /// <summary>Lee todas las filas. Tolera CRLF/LF y una última línea sin salto.</summary>
     public static IEnumerable<List<string>> Parse(TextReader reader)
     {

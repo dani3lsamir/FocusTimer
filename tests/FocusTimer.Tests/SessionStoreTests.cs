@@ -14,7 +14,6 @@ public class SessionStoreTests
     [InlineData("con, coma")]
     [InlineData("con \"comillas\" dobles")]
     [InlineData("acentos: áéíóú ñ Ü ¿¡ 中文")]
-    [InlineData("multi\r\nlínea\ny más")]
     [InlineData("  espacios  ")]
     [InlineData("")]
     [InlineData("\"")]
@@ -27,6 +26,18 @@ public class SessionStoreTests
         store.Append(r);
         var back = Assert.Single(store.ReadAll());
         Assert.Equal(r, back);
+    }
+
+    [Fact]
+    public void Newlines_in_text_are_saved_as_spaces_so_each_session_is_one_line()
+    {
+        using var dir = new TempDir();
+        var store = new SessionStore(dir.File("sessions.csv"));
+        store.Append(Rec("multi\r\nlínea\ny más", cat: "a\rb"));
+        var r = Assert.Single(store.ReadAll());
+        Assert.Equal("multi línea y más", r.Task);
+        Assert.Equal("a b", r.Category);
+        Assert.Equal(2, File.ReadAllLines(store.Path).Length);
     }
 
     [Fact]

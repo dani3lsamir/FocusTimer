@@ -3,7 +3,7 @@ using FocusTimer.Core;
 
 namespace FocusTimer.App.UI;
 
-/// <summary>Ventana única con tres pestañas. Conecta el motor del temporizador con la UI, el CSV y Windows.</summary>
+/// <summary>Ventana única con cuatro pestañas (Pomodoro, Timers, Dashboard, Settings). Conecta el motor del temporizador con la UI, el CSV y Windows.</summary>
 internal sealed class MainForm : Form
 {
     private static readonly uint TaskbarButtonCreated = Win32.RegisterWindowMessage("TaskbarButtonCreated");
@@ -32,6 +32,8 @@ internal sealed class MainForm : Form
     private DateTime _lastCheckpoint = DateTime.MinValue;
     private DateTime _lastPendingTry = DateTime.MinValue;
     private DateOnly _statsDay;
+    private bool _recordsIncomplete;
+    private PhaseEnded? _pendingNotice;
 
     public MainForm(DataPaths paths)
     {
@@ -41,7 +43,7 @@ internal sealed class MainForm : Form
         _settings = SettingsStore.Load(paths.SettingsJson);
 
         string startupNote = RecoverPreviousRun();
-        _records = _log.ReadAll(out int skipped);
+        _records = LoadRecords(out int skipped, ref startupNote);
         if (skipped > 0) startupNote += $" {skipped} damaged row(s) in sessions.csv were ignored (not deleted).";
 
         _engine.Durations = _settings.ToDurations();
@@ -140,6 +142,28 @@ internal sealed class MainForm : Form
         return note;
     }
 
+    /// <summary>
+    /// Lee el historial. Si otro programa (backup, sincronización) tiene sessions.csv bloqueado en exclusiva,
+    /// la app abre igual con lo que pueda leer y reintenta cada minuto.
+    /// </summary>
+    private List<SessionRecord> LoadRecords(out int skipped, ref string note)
+    {
+        skipped = 0;
+        try
+        {
+            var all = _log.ReadAll(out skipped);
+            _recordsIncomplete = false;
+            return all;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _recordsIncomplete = true;
+            note += " sessions.csv is locked by another program; stats are incomplete for now (retrying every minute).";
+            try { return _log.HasPending ? _log.Pending.ReadAll() : []; }
+            catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { return []; }
+        }
+    }
+
     private void RestorePosition()
     {
         if (_settings.WindowX is int x && _settings.WindowY is int y &&
@@ -180,6 +204,7 @@ internal sealed class MainForm : Form
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
+        ValidateChildren(); // confirma un número escrito en Settings sin haber salido del campo
         bool focus = _engine.Phase == Phase.Focus, timers = _board.AnyActive;
         if ((focus || timers) && e.CloseReason == CloseReason.UserClosing)
         {
@@ -276,7 +301,20 @@ internal sealed class MainForm : Form
         // En pausa no se escribe nada (el checkpoint ya se guardó al pausar).
         if (_engine.Phase == Phase.Focus && !_engine.IsPaused && now - _lastCheckpoint >= CheckpointEvery) SaveCheckpoint();
         if (DateOnly.FromDateTime(now) != _statsDay) RefreshStats(); // pasó la medianoche
-        if (_log.HasPending && now - _lastPendingTry > TimeSpan.FromMinutes(1))
+        if (_recordsIncomplete && now - _lastPendingTry > TimeSpan.FromMinutes(1))
+        {
+            _lastPendingTry = now;
+            string note = "";
+            var reloaded = LoadRecords(out _, ref note);
+            if (!_recordsIncomplete)
+            {
+                _records.Clear();
+                _records.AddRange(reloaded);
+                _timerView.SetStatus("sessions.csv is readable again; stats are complete.");
+                RefreshStats();
+            }
+        }
+        else if (_log.HasPending && now - _lastPendingTry > TimeSpan.FromMinutes(1))
         {
             _lastPendingTry = now;
             if (_log.TryFlushPending()) _timerView.SetStatus("Pending sessions were saved to sessions.csv.");
@@ -301,7 +339,9 @@ internal sealed class MainForm : Form
         RefreshStats();
     }
 
-    private void OnPhaseCompleted(PhaseEnded p)
+    private void OnPhaseCompleted(PhaseEnded p) => _pendingNotice = p;
+
+    private void NotifyPhase(PhaseEnded p)
     {
         var today = Stats.Day(_records, DateOnly.FromDateTime(DateTime.Now), _settings);
         string progress = $"{today.CompletedPomodoros} / {_settings.DailyGoalPomodoros} pomodoros today";
@@ -329,8 +369,7 @@ internal sealed class MainForm : Form
         _settings.Normalize();
         _engine.Durations = _settings.ToDurations();
         // Cerrar y reabrir el mismo día no reinicia la cuenta hacia el descanso largo.
-        _engine.SeedCompletedCount(Stats.Day(_records, DateOnly.FromDateTime(DateTime.Now), _settings).CompletedPomodoros);
-        _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveSettings(); }; // se aplica desde la próxima fase
+        // (las duraciones nuevas se aplican desde la próxima fase)
         if (categoriesChanged) _timerView.SetCategories(_settings, _timerView.SelectedCategoryId);
         _saveTimer.Stop();
         _saveTimer.Start();
@@ -362,13 +401,17 @@ internal sealed class MainForm : Form
         _timerView.Goals.SetData(day, _settings.DailyGoalPomodoros, streak, week, _settings);
         if (_dashboardHost.Visible)
         {
-            _dashboard.Width = _dashboardHost.ClientSize.Width - (_dashboardHost.VerticalScroll.Visible ? 0 : SystemInformation.VerticalScrollBarWidth);
+            _dashboard.Width = _dashboardHost.ClientSize.Width;
             _dashboard.SetData(day, week, streak, _settings); // mismos cálculos, sin repetirlos
+            // Si al crecer apareció la barra de desplazamiento, se ajusta al ancho que queda.
+            if (_dashboard.Width != _dashboardHost.ClientSize.Width) _dashboard.Width = _dashboardHost.ClientSize.Width;
         }
     }
 
     private void RefreshTimer()
     {
+        // Tras una suspensión pueden cerrarse varias fases de golpe: solo se avisa la última.
+        if (_pendingNotice is { } notice) { _pendingNotice = null; NotifyPhase(notice); }
         _timerView.UpdateState(_engine, TimeSpan.FromMinutes(_settings.FocusMinutes));
         int interval = _engine.Phase == Phase.Idle && !_board.AnyRunning ? 30_000 : 500;
         if (_timer.Interval != interval) _timer.Interval = interval;

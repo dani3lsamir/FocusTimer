@@ -126,8 +126,7 @@ internal sealed class TimersView : UserControl
     private void RebuildPresets()
     {
         _presets.SuspendLayout();
-        foreach (Control c in _presets.Controls) c.Dispose();
-        _presets.Controls.Clear();
+        while (_presets.Controls.Count > 0) _presets.Controls[0].Dispose(); // Dispose quita el control de la colección
         foreach (var p in _s.TimerPresets)
         {
             var preset = p;

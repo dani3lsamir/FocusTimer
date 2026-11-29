@@ -93,8 +93,8 @@ internal sealed class DashboardView : PaintedControl
         int x = pad;
         foreach (var (name, color) in _legend)
         {
-            int tw = TextRenderer.MeasureText(name, Theme.Small).Width + S(22);
-            if (x + tw > pad + w) { x = pad; y += S(18); }
+            int tw = Measure(g, name, Theme.Small) + S(22);
+            if (x > pad && x + tw > pad + w) { x = pad; y += S(18); }
             if (g is not null)
             {
                 using (var b = new SolidBrush(color)) g.FillRectangle(b, x, y + S(5), S(9), S(9));
@@ -167,11 +167,20 @@ internal sealed class DashboardView : PaintedControl
             g.DrawLine(pen, plot.Left, gy, plot.Right, gy);
         // Etiqueta de la meta: en el extremo con la barra más baja y con fondo negro, para no tapar los números.
         string goalLabel = $"goal {goalMinutes:0} min";
-        int lw = TextRenderer.MeasureText(goalLabel, Theme.Small).Width + S(4);
+        int lw = Measure(g, goalLabel, Theme.Small) + S(4);
         bool left = days[0].FocusMinutes <= days[6].FocusMinutes;
         var lr = new Rectangle(left ? plot.Left : plot.Right - lw, Math.Max(area.Top, gy - labelH), lw, labelH);
         using (var bg = new SolidBrush(Theme.Back)) g.FillRectangle(bg, lr);
         Draw(g, goalLabel, Theme.Small, lr, Theme.Muted, TextFormatFlags.HorizontalCenter);
+    }
+
+    /// <summary>Mide con el DPI del monitor donde está la ventana (no el del monitor principal).</summary>
+    private int Measure(Graphics? g, string text, Font font)
+    {
+        if (g is not null) return TextRenderer.MeasureText(g, text, font).Width;
+        if (!IsHandleCreated) return TextRenderer.MeasureText(text, font).Width;
+        using var cg = CreateGraphics();
+        return TextRenderer.MeasureText(cg, text, font).Width;
     }
 
     private void Heading(Graphics? g, string text, int x, ref int y, int w)

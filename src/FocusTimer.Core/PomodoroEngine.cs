@@ -102,9 +102,9 @@ public sealed class PomodoroEngine(IClock clock)
     {
         Tick();
         if (Phase == Phase.Idle) return false;
-        if (Phase == Phase.Focus)
-            SessionFinished?.Invoke(BuildRecord(clock.Now, completed: false));
-        GoIdle();
+        var record = Phase == Phase.Focus ? BuildRecord(clock.Now, completed: false) : null;
+        GoIdle(); // el estado cambia antes de avisar: un suscriptor que falle no deja el motor atascado
+        if (record is not null) SessionFinished?.Invoke(record);
         return true;
     }
 
@@ -148,12 +148,13 @@ public sealed class PomodoroEngine(IClock clock)
         var ended = Phase;
         if (ended == Phase.Focus)
         {
-            SessionFinished?.Invoke(new SessionRecord(_sessionId, _sessionStart.DateTime, at.DateTime,
-                PlannedMinutes, Math.Round(PlannedDuration.TotalMinutes, 2), Category, Task, Completed: true));
+            var record = new SessionRecord(_sessionId, _sessionStart.DateTime, at.DateTime,
+                PlannedMinutes, Math.Round(PlannedDuration.TotalMinutes, 2), Category, Task, Completed: true);
             CompletedFocusCount++;
             var every = Math.Max(1, Durations.LongBreakEvery);
             var next = CompletedFocusCount % every == 0 ? Phase.LongBreak : Phase.ShortBreak;
             BeginPhase(next, at);
+            SessionFinished?.Invoke(record);
             PhaseCompleted?.Invoke(new PhaseEnded(ended, next, PlannedDuration));
         }
         else

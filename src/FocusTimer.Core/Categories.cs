@@ -1,6 +1,6 @@
 namespace FocusTimer.Core;
 
-/// <summary>Operaciones sobre la lista de categorías. Devuelven un mensaje de error en español, o null si fue bien.</summary>
+/// <summary>Operaciones sobre la lista de categorías. Devuelven un mensaje de error (en inglés, se muestra en la UI), o null si fue bien.</summary>
 public static class Categories
 {
     public static CategoryDef? Find(AppSettings s, string id) => s.Categories.FirstOrDefault(c => c.Id == id);

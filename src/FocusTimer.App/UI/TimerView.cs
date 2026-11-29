@@ -97,8 +97,7 @@ internal sealed class TimerView : UserControl
     public void SetCategories(AppSettings s, string? selectedId)
     {
         _chips.SuspendLayout();
-        foreach (Control c in _chips.Controls) c.Dispose();
-        _chips.Controls.Clear();
+        while (_chips.Controls.Count > 0) _chips.Controls[0].Dispose(); // Dispose quita el control de la colección
         if (s.Categories.All(c => c.Id != selectedId)) selectedId = s.Categories[0].Id;
         SelectedCategoryId = selectedId;
         foreach (var cat in s.Categories)
