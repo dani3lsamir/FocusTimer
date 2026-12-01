@@ -38,6 +38,16 @@ public class NoNetworkTests
     }
 
     [Fact]
+    public void Implicit_global_usings_do_not_import_network_namespaces()
+    {
+        // Los "global using" que genera el SDK viven en obj/: se revisan aparte.
+        var generated = Directory.EnumerateFiles(Path.Combine(RepoRoot(), "src"), "*.GlobalUsings.g.cs", SearchOption.AllDirectories).ToList();
+        Assert.NotEmpty(generated);
+        var hits = generated.Where(f => Forbidden.IsMatch(File.ReadAllText(f))).ToList();
+        Assert.True(hits.Count == 0, "global using de red en:\n" + string.Join("\n", hits));
+    }
+
+    [Fact]
     public void App_projects_have_no_package_references()
     {
         // src/ completo + los .props/.targets de la raíz (se aplican a todos los proyectos).

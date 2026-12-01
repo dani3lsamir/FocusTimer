@@ -1,0 +1,7 @@
+<Project>
+  <!-- El SDK añade "global using System.Net.Http" por defecto. Fuera: la app no tiene nada de red.
+       Va en .targets (no en .props) porque el SDK agrega esos usings después de leer los .props. -->
+  <ItemGroup>
+    <Using Remove="System.Net.Http" />
+  </ItemGroup>
+</Project>
