@@ -33,7 +33,7 @@ internal static class Theme
     public static readonly Font Small = new("Segoe UI", 8.25f);
     public static readonly Font Bold = new("Segoe UI Semibold", 9.75f);
     public static readonly Font Heading = new("Segoe UI Semibold", 11.25f);
-    public static readonly Font Stat = new("Segoe UI Semilight", 18f);
+    public static readonly Font Stat = new("Segoe UI Semilight", 15.75f);
     public static readonly Font Clock = new("Segoe UI Light", 44f);
 
     public static Color CategoryColor(int index) => index < 0 ? Other : Categories[index % Categories.Length];

@@ -118,7 +118,7 @@ internal sealed class DashboardView : PaintedControl
             {
                 var done = goal.Fraction >= 1;
                 Draw(g, goal.Category, Theme.Normal, new Rectangle(pad, y, w, S(18)), Theme.Text);
-                Draw(g, (done ? "✓ " : "") + $"{Theme.Minutes(goal.ActualMinutes)} / {Theme.Minutes(goal.GoalMinutes)} · {goal.Fraction:P0}",
+                Draw(g, (done ? "✓ " : "") + $"{Theme.Minutes(goal.ActualMinutes)} / {Theme.Minutes(goal.GoalMinutes)} · {goal.Fraction * 100:0}%",
                     Theme.Normal, new Rectangle(pad, y, w, S(18)), done ? ColorOf(goal.Category) : Theme.Muted, TextFormatFlags.Right);
                 Bar(g, new Rectangle(pad, y + S(20), w, S(5)), goal.Fraction, ColorOf(goal.Category));
             }
