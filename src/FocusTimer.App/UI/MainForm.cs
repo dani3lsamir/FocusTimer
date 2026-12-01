@@ -7,15 +7,8 @@ namespace FocusTimer.App.UI;
 internal sealed class MainForm : Form
 {
     private static readonly uint TaskbarButtonCreated = Win32.RegisterWindowMessage("TaskbarButtonCreated");
-    private static readonly TimeSpan CheckpointEvery = TimeSpan.FromSeconds(30);
 
-    private readonly DataPaths _paths;
-    private readonly SessionLog _log;
-    private readonly CheckpointStore _checkpoint;
-    private readonly AppSettings _settings;
-    private readonly PomodoroEngine _engine = new(SystemClock.Instance);
-    private readonly CountdownBoard _board = new(SystemClock.Instance);
-    private readonly List<SessionRecord> _records;
+    private readonly FocusController _c;
     private readonly TaskbarProgress _taskbar = new();
     private readonly System.Windows.Forms.Timer _timer = new();
     /// <summary>Agrupa cambios seguidos de ajustes (p. ej. flechas de un número) en una sola escritura.</summary>
@@ -29,30 +22,15 @@ internal sealed class MainForm : Form
     private readonly NavTab[] _tabs;
     private readonly Control[] _pages;
 
-    private DateTime _lastCheckpoint = DateTime.MinValue;
-    private DateTime _lastPendingTry = DateTime.MinValue;
-    private DateOnly _statsDay;
-    private bool _recordsIncomplete;
-    private PhaseEnded? _pendingNotice;
-
     public MainForm(DataPaths paths)
     {
-        _paths = paths;
-        _log = new SessionLog(paths);
-        _checkpoint = new CheckpointStore(paths.CheckpointJson);
-        _settings = SettingsStore.Load(paths.SettingsJson);
-
-        string startupNote = RecoverPreviousRun();
-        _records = LoadRecords(out int skipped, ref startupNote);
-        if (skipped > 0) startupNote += $" {skipped} damaged row(s) in sessions.csv were ignored (not deleted).";
-
-        _engine.Durations = _settings.ToDurations();
-        // Cerrar y reabrir el mismo día no reinicia la cuenta hacia el descanso largo.
-        _engine.SeedCompletedCount(Stats.Day(_records, DateOnly.FromDateTime(DateTime.Now), _settings).CompletedPomodoros);
-        _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); SaveSettings(); };
-        _engine.SessionFinished += OnSessionFinished;
-        _engine.PhaseCompleted += OnPhaseCompleted;
-        _board.Finished += OnCountdownFinished;
+        _c = new FocusController(paths);
+        RegisterWithWindows();
+        _saveTimer.Tick += (_, _) => { _saveTimer.Stop(); _c.SaveSettings(); };
+        _c.StatusChanged += text => _timerView.SetStatus(text);
+        _c.NotificationRequested += Notify;
+        _c.StatsChanged += RefreshStats;
+        _c.TimerFinished += _ => _timersView?.RebuildRows();
 
         // --- Ventana ---
         Text = "FocusTimer";
@@ -71,9 +49,9 @@ internal sealed class MainForm : Form
         _dashboard.Width = 364;
         _dashboard.Anchor = AnchorStyles.Left | AnchorStyles.Top | AnchorStyles.Right;
         _dashboardHost.Controls.Add(_dashboard);
-        _settingsView = new SettingsView(_settings, paths.Root);
-        _timersView = new TimersView(_board, _settings);
-        _timersView.PresetsChanged += (_, _) => SaveSettings();
+        _settingsView = new SettingsView(_c.Settings, paths.Root);
+        _timersView = new TimersView(_c.Timers, _c.Settings);
+        _timersView.PresetsChanged += (_, _) => _c.SaveSettings();
         _timersView.BoardChanged += (_, _) => RefreshTimer();
         _pages = [_timerView, _timersView, _dashboardHost, _settingsView];
         foreach (var p in _pages) { p.Dock = DockStyle.Fill; p.Visible = false; }
@@ -94,14 +72,14 @@ internal sealed class MainForm : Form
         Controls.Add(content);
         Controls.Add(nav);
 
-        // --- Temporizador ---
-        _timerView.SetCategories(_settings, _settings.LastCategoryId);
-        _timerView.SetRecentTasks(_settings.RecentTasks, _settings.LastTask);
-        _timerView.SetStatus(startupNote.Trim());
+        // --- Pomodoro ---
+        _timerView.SetCategories(_c.Settings, _c.Settings.LastCategoryId);
+        _timerView.SetRecentTasks(_c.Settings.RecentTasks, _c.Settings.LastTask);
+        _timerView.SetStatus(_c.StartupNote);
         _timerView.StartClicked += (_, _) => StartFocus();
-        _timerView.PauseClicked += (_, _) => { if (_engine.IsPaused) _engine.Resume(); else _engine.Pause(); SaveCheckpoint(); RefreshTimer(); };
-        _timerView.StopClicked += (_, _) => { _engine.Stop(); RefreshTimer(); };
-        _timerView.SkipClicked += (_, _) => { _engine.SkipBreak(); RefreshTimer(); };
+        _timerView.PauseClicked += (_, _) => { _c.TogglePause(); RefreshTimer(); };
+        _timerView.StopClicked += (_, _) => { _c.Stop(); RefreshTimer(); };
+        _timerView.SkipClicked += (_, _) => { _c.SkipBreak(); RefreshTimer(); };
         _settingsView.SettingsChanged += OnSettingsChanged;
 
         _timer.Tick += (_, _) => OnTick();
@@ -113,21 +91,10 @@ internal sealed class MainForm : Form
 
     // ------------------------------------------------------------------ inicio / cierre
 
-    private string RecoverPreviousRun()
+    /// <summary>Icono y nombre para los toasts, y ruta de "Iniciar con Windows" si el .exe se movió.</summary>
+    private void RegisterWithWindows()
     {
-        string note = "";
-        try
-        {
-            if (_checkpoint.Recover(_log) is { } r)
-                note = $"Recovered an interrupted pomodoro ({Theme.Minutes(r.ActualMin)}), saved as incomplete.";
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            note = "Couldn't recover the interrupted session yet (data folder not writable?). Will retry next time.";
-        }
-        _log.TryFlushPending();
-        // Icono para los toasts (se copia del recurso embebido a la carpeta de datos, local).
-        string? icon = Path.Combine(_paths.Root, "icon.png");
+        string? icon = Path.Combine(_c.Paths.Root, "icon.png");
         try
         {
             if (!File.Exists(icon))
@@ -139,34 +106,11 @@ internal sealed class MainForm : Form
         catch (IOException) { icon = null; }
         Toast.Register("FocusTimer", icon);
         StartupRegistration.RefreshPathIfEnabled();
-        return note;
-    }
-
-    /// <summary>
-    /// Lee el historial. Si otro programa (backup, sincronización) tiene sessions.csv bloqueado en exclusiva,
-    /// la app abre igual con lo que pueda leer y reintenta cada minuto.
-    /// </summary>
-    private List<SessionRecord> LoadRecords(out int skipped, ref string note)
-    {
-        skipped = 0;
-        try
-        {
-            var all = _log.ReadAll(out skipped);
-            _recordsIncomplete = false;
-            return all;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            _recordsIncomplete = true;
-            note += " sessions.csv is locked by another program; stats are incomplete for now (retrying every minute).";
-            try { return _log.HasPending ? _log.Pending.ReadAll() : []; }
-            catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { return []; }
-        }
     }
 
     private void RestorePosition()
     {
-        if (_settings.WindowX is int x && _settings.WindowY is int y &&
+        if (_c.Settings.WindowX is int x && _c.Settings.WindowY is int y &&
             Screen.AllScreens.Any(s => s.WorkingArea.Contains(x + 60, y + 20)))
         {
             StartPosition = FormStartPosition.Manual;
@@ -205,27 +149,19 @@ internal sealed class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         ValidateChildren(); // confirma un número escrito en Settings sin haber salido del campo
-        bool focus = _engine.Phase == Phase.Focus, timers = _board.AnyActive;
-        if ((focus || timers) && e.CloseReason == CloseReason.UserClosing)
+        if (e.CloseReason == CloseReason.UserClosing && _c.CloseQuestion() is { } question)
         {
-            string question = (focus, timers) switch
-            {
-                (true, true) => "A pomodoro and timers are running. Close anyway? The pomodoro is saved as incomplete and the timers are lost.",
-                (true, false) => "A pomodoro is running. Close and save it as incomplete?",
-                _ => "Timers are running and will be lost. Close anyway?",
-            };
             var answer = MessageBox.Show(this, question,
                 "FocusTimer", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (answer != DialogResult.Yes) { e.Cancel = true; return; }
         }
-        _engine.Stop(); // guarda el enfoque en curso como incompleto
         if (WindowState == FormWindowState.Normal)
         {
-            _settings.WindowX = Left;
-            _settings.WindowY = Top;
+            _c.Settings.WindowX = Left;
+            _c.Settings.WindowY = Top;
         }
         _saveTimer.Stop();
-        SaveSettings();
+        _c.Shutdown(); // guarda el enfoque en curso como incompleto y los ajustes
         _timer.Stop();
         _taskbar.Dispose();
         base.OnFormClosing(e);
@@ -239,10 +175,9 @@ internal sealed class MainForm : Form
             int page = (int)(keyData & ~Keys.Control) - (int)Keys.D1;
             if (page < _pages.Length) { ShowPage(page); return true; }
         }
-        if (keyData == Keys.Space && _timerView.Visible && _engine.Phase != Phase.Idle && !IsTyping())
+        if (keyData == Keys.Space && _timerView.Visible && _c.Engine.Phase != Phase.Idle && !IsTyping())
         {
-            if (_engine.IsPaused) _engine.Resume(); else _engine.Pause();
-            SaveCheckpoint();
+            _c.TogglePause();
             RefreshTimer();
             return true;
         }
@@ -277,85 +212,17 @@ internal sealed class MainForm : Form
 
     private void StartFocus()
     {
-        if (_engine.Phase == Phase.Focus) return;
-        var cat = Categories.Find(_settings, _timerView.SelectedCategoryId ?? "") ?? _settings.Categories[0];
-        var task = _timerView.TaskText.Trim();
-        _settings.LastCategoryId = cat.Id;
-        _settings.RememberTask(task);
-        SaveSettings();
-        _engine.StartFocus(cat.Name, task);
-        _timerView.SetRecentTasks(_settings.RecentTasks, task);
-        _timerView.SetStatus("");
+        _c.StartFocus(_timerView.SelectedCategoryId, _timerView.TaskText);
+        _timerView.SetRecentTasks(_c.Settings.RecentTasks, _c.Settings.LastTask);
         Win32.StopFlash(Handle);
-        SaveCheckpoint();
         RefreshTimer();
     }
 
     private void OnTick()
     {
-        _engine.Tick();
-        _board.Tick();
+        _c.Tick();
         if (_timersView.Visible) _timersView.UpdateRows();
         RefreshTimer();
-        var now = DateTime.Now;
-        // En pausa no se escribe nada (el checkpoint ya se guardó al pausar).
-        if (_engine.Phase == Phase.Focus && !_engine.IsPaused && now - _lastCheckpoint >= CheckpointEvery) SaveCheckpoint();
-        if (DateOnly.FromDateTime(now) != _statsDay) RefreshStats(); // pasó la medianoche
-        if (_recordsIncomplete && now - _lastPendingTry > TimeSpan.FromMinutes(1))
-        {
-            _lastPendingTry = now;
-            string note = "";
-            var reloaded = LoadRecords(out _, ref note);
-            if (!_recordsIncomplete)
-            {
-                _records.Clear();
-                _records.AddRange(reloaded);
-                _timerView.SetStatus("sessions.csv is readable again; stats are complete.");
-                RefreshStats();
-            }
-        }
-        else if (_log.HasPending && now - _lastPendingTry > TimeSpan.FromMinutes(1))
-        {
-            _lastPendingTry = now;
-            if (_log.TryFlushPending()) _timerView.SetStatus("Pending sessions were saved to sessions.csv.");
-        }
-    }
-
-    private void OnSessionFinished(SessionRecord r)
-    {
-        try
-        {
-            bool inMain = _log.Append(r);
-            _checkpoint.Clear();
-            _timerView.SetStatus(inMain ? "" :
-                "sessions.csv is locked (open in Excel?). The session went to sessions.pending.csv and will be merged automatically.");
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // El checkpoint se conserva: al reabrir la app la sesión se recupera.
-            _timerView.SetStatus("Couldn't save the session: " + e.Message);
-        }
-        _records.Add(r);
-        RefreshStats();
-    }
-
-    private void OnPhaseCompleted(PhaseEnded p) => _pendingNotice = p;
-
-    private void NotifyPhase(PhaseEnded p)
-    {
-        var today = Stats.Day(_records, DateOnly.FromDateTime(DateTime.Now), _settings);
-        string progress = $"{today.CompletedPomodoros} / {_settings.DailyGoalPomodoros} pomodoros today";
-        var (title, body) = p.Ended == Phase.Focus
-            ? ($"Pomodoro done – take {(int)p.NextDuration.TotalMinutes} min",
-               (p.Next == Phase.LongBreak ? "Long break. " : "Short break. ") + progress)
-            : ("Break over", "Press Start for the next pomodoro. " + progress);
-        Notify(title, body);
-    }
-
-    private void OnCountdownFinished(Countdown c)
-    {
-        _timersView.RebuildRows();
-        Notify($"⏰ {c.Label} – done", $"{DurationText.Format(c.Duration)} timer finished.");
     }
 
     private void Notify(string title, string body)
@@ -366,14 +233,10 @@ internal sealed class MainForm : Form
 
     private void OnSettingsChanged(bool categoriesChanged)
     {
-        _settings.Normalize();
-        _engine.Durations = _settings.ToDurations();
-        // Cerrar y reabrir el mismo día no reinicia la cuenta hacia el descanso largo.
-        // (las duraciones nuevas se aplican desde la próxima fase)
-        if (categoriesChanged) _timerView.SetCategories(_settings, _timerView.SelectedCategoryId);
+        _c.ApplySettings(); // las duraciones nuevas se aplican desde la próxima fase
+        if (categoriesChanged) _timerView.SetCategories(_c.Settings, _timerView.SelectedCategoryId);
         _saveTimer.Stop();
         _saveTimer.Start();
-        RefreshStats();
         RefreshTimer();
     }
 
@@ -393,16 +256,12 @@ internal sealed class MainForm : Form
 
     private void RefreshStats()
     {
-        var today = DateOnly.FromDateTime(DateTime.Now);
-        _statsDay = today;
-        var day = Stats.Day(_records, today, _settings);
-        var week = Stats.Week(_records, today, _settings);
-        int streak = Stats.Streak(_records, today, _settings.DailyGoalPomodoros);
-        _timerView.Goals.SetData(day, _settings.DailyGoalPomodoros, streak, week, _settings);
+        var st = _c.ComputeStats();
+        _timerView.Goals.SetData(st.Today, _c.Settings.DailyGoalPomodoros, st.Streak, st.Week, _c.Settings);
         if (_dashboardHost.Visible)
         {
             _dashboard.Width = _dashboardHost.ClientSize.Width;
-            _dashboard.SetData(day, week, streak, _settings); // mismos cálculos, sin repetirlos
+            _dashboard.SetData(st.Today, st.Week, st.Streak, _c.Settings);
             // Si al crecer apareció la barra de desplazamiento, se ajusta al ancho que queda.
             if (_dashboard.Width != _dashboardHost.ClientSize.Width) _dashboard.Width = _dashboardHost.ClientSize.Width;
         }
@@ -410,68 +269,26 @@ internal sealed class MainForm : Form
 
     private void RefreshTimer()
     {
-        // Tras una suspensión pueden cerrarse varias fases de golpe: solo se avisa la última.
-        if (_pendingNotice is { } notice) { _pendingNotice = null; NotifyPhase(notice); }
-        _timerView.UpdateState(_engine, TimeSpan.FromMinutes(_settings.FocusMinutes));
-        int interval = _engine.Phase == Phase.Idle && !_board.AnyRunning ? 30_000 : 500;
+        _timerView.UpdateState(_c.Engine, TimeSpan.FromMinutes(_c.Settings.FocusMinutes));
+        int interval = _c.NeedsFastTick ? 500 : 30_000;
         if (_timer.Interval != interval) _timer.Interval = interval;
         if (!_timer.Enabled) _timer.Start();
-
-        // Título (se ve al pasar el ratón por el botón de la barra de tareas).
-        var parts = new List<string>();
-        if (_engine.Phase != Phase.Idle)
-        {
-            int min = (int)Math.Ceiling(_engine.Remaining.TotalMinutes);
-            string what = _engine.IsPaused ? "paused" : _engine.Phase == Phase.Focus ? "focus" : "break";
-            parts.Add($"{min} min · {what}");
-        }
-        var next = _board.NextDue();
-        if (next is not null)
-        {
-            int others = _board.Items.Count(c => c.State == CountdownState.Running) - 1;
-            parts.Add($"{next.Label} {DurationText.Clock(_board.Remaining(next))}" + (others > 0 ? $" (+{others})" : ""));
-        }
-        string title = parts.Count == 0 ? "FocusTimer" : string.Join("  |  ", parts) + " – FocusTimer";
+        string title = _c.WindowTitle();
         if (Text != title) Text = title;
-        UpdateTaskbar(next);
+        UpdateTaskbar();
     }
 
-    private void UpdateTaskbar() => UpdateTaskbar(_board.NextDue());
-
-    private void UpdateTaskbar(Countdown? next)
+    private void UpdateTaskbar()
     {
         if (!IsHandleCreated) return;
-        // El Pomodoro tiene prioridad; si no hay, se muestra el timer que termina antes.
-        if (_engine.Phase == Phase.Idle && next is not null)
+        var (state, fraction) = _c.Progress();
+        _taskbar.Set(Handle, state switch
         {
-            _taskbar.Set(Handle, TaskbarState.Focus, _board.Fraction(next));
-            return;
-        }
-        var state = _engine.Phase == Phase.Idle ? TaskbarState.None
-            : _engine.IsPaused ? TaskbarState.Paused
-            : _engine.IsBreak ? TaskbarState.Break
-            : TaskbarState.Focus;
-        _taskbar.Set(Handle, state, _engine.RemainingFraction);
-    }
-
-    private void SaveCheckpoint()
-    {
-        _lastCheckpoint = DateTime.Now;
-        if (_engine.Snapshot() is not { } s) return;
-        try
-        {
-            _checkpoint.Save(new ActiveCheckpoint(s.Id, s.Start, DateTime.Now, s.PlannedMin, s.ActualMin, s.Category, s.Task));
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
-    private void SaveSettings()
-    {
-        try { SettingsStore.Save(_paths.SettingsJson, _settings); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            _timerView.SetStatus("Couldn't save settings: " + e.Message);
-        }
+            ProgressState.Focus => TaskbarState.Focus,
+            ProgressState.Break => TaskbarState.Break,
+            ProgressState.Paused => TaskbarState.Paused,
+            _ => TaskbarState.None,
+        }, fraction);
     }
 
     protected override void Dispose(bool disposing)

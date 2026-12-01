@@ -208,6 +208,13 @@ public static class DurationText
         return $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}";
     }
 
+    /// <summary>Minutos legibles: "45 min", "1 h 05 min".</summary>
+    public static string Minutes(double minutes)
+    {
+        int m = (int)Math.Round(minutes);
+        return m < 60 ? $"{m} min" : $"{m / 60} h {m % 60:00} min";
+    }
+
     /// <summary>Cuenta atrás para mostrar: "9:58" o "1:02:03".</summary>
     public static string Clock(TimeSpan d)
     {

@@ -1,3 +1,5 @@
+using FocusTimer.Core;
+
 namespace FocusTimer.App.UI;
 
 /// <summary>Tema AMOLED: fondo negro puro, un color de acento y texto con buen contraste.</summary>
@@ -80,11 +82,7 @@ internal static class Theme
         }
     }
 
-    public static string Minutes(double minutes)
-    {
-        int m = (int)Math.Round(minutes);
-        return m < 60 ? $"{m} min" : $"{m / 60} h {m % 60:00} min";
-    }
+    public static string Minutes(double minutes) => DurationText.Minutes(minutes);
 
     public static float Scale(Control c) => c.DeviceDpi / 96f;
 }
