@@ -18,3 +18,4 @@ current.json
 *.bak
 *.bad
 *.log
+publish-linux/

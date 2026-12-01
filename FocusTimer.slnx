@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/FocusTimer.App/FocusTimer.App.csproj" />
     <Project Path="src/FocusTimer.Core/FocusTimer.Core.csproj" />
+    <Project Path="src/FocusTimer.Linux/FocusTimer.Linux.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/FocusTimer.Tests/FocusTimer.Tests.csproj" />
