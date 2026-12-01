@@ -91,9 +91,47 @@ También compila desde Linux o macOS (`EnableWindowsTargeting`), aunque allí so
 
 Si ya está abierta y la vuelves a lanzar, se trae al frente la ventana existente. Nunca hay dos copias a la vez.
 
+## Linux (Mint 22 / Cinnamon)
+
+Hay una versión nativa para Linux con las mismas funciones y el mismo aspecto, hecha con **GTK 3**
+(la biblioteca gráfica de Cinnamon) y sin paquetes NuGet. Comparte con Windows toda la lógica (`FocusTimer.Core`).
+
+| Pomodoro | Timers | Dashboard | Settings |
+|---|---|---|---|
+| ![Pomodoro](docs/screenshots/linux-pomodoro.png) | ![Timers](docs/screenshots/linux-timers.png) | ![Dashboard](docs/screenshots/linux-dashboard.png) | ![Settings](docs/screenshots/linux-settings.png) |
+
+*Capturas de la versión de Linux con datos de ejemplo.*
+
+**Instalar** (solo para tu usuario, sin `sudo` salvo el runtime):
+
+```bash
+sudo apt install dotnet-runtime-10.0
+```
+
+```bash
+tar xzf FocusTimer-linux-x64.tar.gz && cd FocusTimer-linux-x64 && ./install.sh
+```
+
+Después ábrela desde el menú (busca «FocusTimer»). `./install.sh --uninstall` la quita y conserva tus datos.
+
+**En Linux:**
+- Notificación del escritorio al terminar (libnotify) y el botón de la lista de ventanas se marca hasta que abras la ventana.
+- Progreso en el botón de la lista de ventanas de Cinnamon (libxapp). Cinnamon no admite colores: es la misma barra en enfoque, descanso y pausa.
+- *Start at login* crea `~/.config/autostart/focustimer.desktop`.
+- Abrirla otra vez trae al frente la ventana existente.
+- Datos en **`~/.local/share/FocusTimer/`**, con los mismos archivos que en Windows.
+- Memoria medida: **14 MB** privados en reposo y **20 MB** con un pomodoro y dos timers. El RSS es de unos 70–77 MB,
+  pero la mayor parte son bibliotecas de GTK compartidas con el resto del escritorio.
+
+**Compilar** (en Linux, con `sudo apt install dotnet-sdk-10.0`):
+
+```bash
+dotnet publish src/FocusTimer.Linux -c Release -r linux-x64 -o publish-linux
+```
+
 ## Dónde se guardan los datos
 
-Todo vive en **`%LOCALAPPDATA%\FocusTimer\`** (botón *Open data folder* en Settings). Nada se guarda en este repositorio.
+Todo vive en **`%LOCALAPPDATA%\FocusTimer\`** (en Linux, `~/.local/share/FocusTimer/`) (botón *Open data folder* en Settings). Nada se guarda en este repositorio.
 
 | Archivo | Contenido |
 |---|---|
@@ -118,7 +156,8 @@ Si un corte deja una línea a medias, esa fila se ignora y las demás siguen int
   No hay actualizaciones automáticas, telemetría, informes de errores, ni fuentes o imágenes descargadas.
   Un test (`NoNetworkTests`) falla si alguien añade código de red o un paquete NuGet a la app.
 - **Ningún dato sale de tu PC.** Los errores inesperados solo se escriben en `error.log`, en tu carpeta de datos.
-- Lo único que la app escribe fuera de su carpeta de datos son dos claves del registro, solo de tu usuario (HKCU):
+- En Linux usa D-Bus de sesión (un canal local del escritorio, no de red) para las notificaciones y para no abrirse dos veces.
+- En Windows, lo único que la app escribe fuera de su carpeta de datos son dos claves del registro, solo de tu usuario (HKCU):
   - `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\FocusTimer`: solo si activas *Start with Windows*.
   - `HKCU\Software\Classes\AppUserModelId\FocusTimer.App`: nombre e icono para que Windows muestre las notificaciones.
 
@@ -160,6 +199,7 @@ cero dependencias y el temporizador de la UI a 2 Hz solo mientras corre (cada 30
 ```
 src/FocusTimer.Core   Lógica sin UI (net10.0): temporizador, CSV, ajustes, metas, racha. Corre en cualquier SO.
 src/FocusTimer.App    WinForms (net10.0-windows): ventana, gráfico GDI+, interop con Windows (Native/).
+src/FocusTimer.Linux  GTK 3 por P/Invoke (net10.0): la misma ventana para Linux, gráficos con Cairo.
 tests/FocusTimer.Tests  xUnit: máquina de estados, CSV, metas/racha, medianoche, recuperación y "sin red".
 scripts/measure-ram.ps1  Medición de memoria.
 ```
@@ -170,7 +210,7 @@ Los tests usan Microsoft.Testing.Platform (configurado en `global.json`).
 ## Ideas futuras (no incluidas en v1)
 
 Timers que sobrevivan a cerrar la app, atajos de teclado globales, icono en la bandeja, detección de inactividad, editar sesiones a mano, notas por sesión,
-relojes mundiales (Bolivia/China), informes de largo plazo y una interfaz para Linux sobre `FocusTimer.Core`.
+relojes mundiales (Bolivia/China) e informes de largo plazo.
 
 ## Licencia
 
