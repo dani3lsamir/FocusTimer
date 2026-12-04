@@ -21,6 +21,7 @@ internal sealed class MainWindow
     private readonly DashboardPanel _dashboard = new();
     private readonly SettingsPage _settings;
     private readonly string _iconPath;
+    private readonly bool _x11;
     private int _page;
     private uint _tickSource, _tickInterval, _saveSource;
     private string _title = "";
@@ -34,6 +35,7 @@ internal sealed class MainWindow
         _iconPath = WriteIcon(paths);
         Autostart.RefreshPathIfEnabled();
 
+        _x11 = IsX11Display();
         _window = gtk_application_window_new(app);
         gtk_window_set_title(_window, "FocusTimer");
         gtk_window_set_default_size(_window, 380, 680);
@@ -85,7 +87,7 @@ internal sealed class MainWindow
         {
             _c.StartFocus(_pomodoro.SelectedCategoryId, _pomodoro.TaskText);
             _pomodoro.SetRecentTasks(_c.Settings.RecentTasks, _c.Settings.LastTask);
-            gtk_window_set_urgency_hint(_window, 0);
+            SetUrgent(false);
             Refresh();
         };
         _pomodoro.PauseClicked += () => { _c.TogglePause(); Refresh(); };
@@ -107,7 +109,7 @@ internal sealed class MainWindow
         _c.TimerFinished += _ => _timers.RebuildRows();
 
         Signals.OnEvent(_window, "delete-event", _ => !ConfirmClose());
-        Signals.OnEvent(_window, "focus-in-event", _ => { gtk_window_set_urgency_hint(_window, 0); return false; });
+        Signals.OnEvent(_window, "focus-in-event", _ => { SetUrgent(false); return false; });
         Signals.OnEvent(_window, "key-press-event", OnKey);
 
         RestorePosition();
@@ -182,12 +184,19 @@ internal sealed class MainWindow
 
     private void Notify(string title, string body)
     {
-        if (gtk_window_is_active(_window) == 0) gtk_window_set_urgency_hint(_window, 1); // el botón del panel parpadea
+        if (gtk_window_is_active(_window) == 0) SetUrgent(true); // el botón del panel parpadea
         string icon = _iconPath.Length > 0 ? _iconPath : "dialog-information";
         ThreadPool.QueueUserWorkItem(_ =>
         {
             if (!Desktop.Notify(title, body, icon)) _beepPending = true; // sin servidor de notificaciones: pitido
         });
+    }
+
+    /// <summary>X11: marca de urgencia de la ventana (Cinnamon). Todos: LauncherEntry (KDE Plasma, también en Wayland).</summary>
+    private void SetUrgent(bool urgent)
+    {
+        gtk_window_set_urgency_hint(_window, urgent ? 1 : 0);
+        Desktop.SetUrgent(urgent);
     }
 
     // ------------------------------------------------------------------ teclado y cierre
@@ -222,12 +231,16 @@ internal sealed class MainWindow
     {
         _settings.CommitEdits();
         if (_c.CloseQuestion() is { } question && !Confirm(_window, question)) return false;
-        gtk_window_get_position(_window, out int x, out int y);
-        _c.Settings.WindowX = x;
-        _c.Settings.WindowY = y;
+        if (_x11) // en Wayland la ventana no conoce su posición (siempre 0,0): no se guarda
+        {
+            gtk_window_get_position(_window, out int x, out int y);
+            _c.Settings.WindowX = x;
+            _c.Settings.WindowY = y;
+        }
         if (_saveSource != 0) { G.g_source_remove(_saveSource); _saveSource = 0; }
         _c.Shutdown(); // guarda el enfoque en curso como incompleto y los ajustes
         Desktop.SetWindowProgress(_window, 0);
+        SetUrgent(false);
         return true;
     }
 
@@ -243,7 +256,7 @@ internal sealed class MainWindow
 
     private void RestorePosition()
     {
-        if (_c.Settings.WindowX is int x && _c.Settings.WindowY is int y && x > -200 && y > -50)
+        if (_x11 && _c.Settings.WindowX is int x && _c.Settings.WindowY is int y && x > -200 && y > -50)
             gtk_window_move(_window, x, y);
     }
 
