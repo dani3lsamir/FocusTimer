@@ -19,3 +19,11 @@ current.json
 *.bad
 *.log
 publish-linux/
+
+# --- Linux packages ---
+dist/
+packaging/arch/src/
+packaging/arch/pkg/
+*.pkg.tar.*
+*.deb
+publish-web/

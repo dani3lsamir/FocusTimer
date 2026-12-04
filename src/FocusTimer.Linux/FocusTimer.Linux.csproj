@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Versión para Linux (probada para Linux Mint 22 / Cinnamon). GTK 3 por P/Invoke: cero paquetes NuGet. -->
+  <!-- Versión para Linux: Linux Mint 22 (Cinnamon) y CachyOS / Arch (KDE Plasma, X11 y Wayland).
+       GTK 3 por P/Invoke: cero paquetes NuGet. Ver packaging/ para los paquetes .deb y pacman. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -14,16 +15,14 @@
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
 
-    <!-- Publicación: un solo archivo que usa el runtime de .NET 10 instalado con apt. -->
-    <PublishSingleFile>true</PublishSingleFile>
-    <SelfContained>false</SelfContained>
-    <PublishReadyToRun>true</PublishReadyToRun>
+    <!-- Publicación: binario nativo (NativeAOT) de ~4 MB. No necesita el runtime de .NET instalado:
+         solo glibc 2.34+ y GTK 3, así el mismo binario sirve para Mint y para CachyOS/Arch. -->
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="Assets\focustimer.png" LogicalName="FocusTimer.icon.png" />
-    <None Include="Assets\focustimer.png" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" Link="focustimer.png" />
-    <None Include="install.sh" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>

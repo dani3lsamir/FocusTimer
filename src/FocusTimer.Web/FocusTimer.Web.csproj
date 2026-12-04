@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <!-- Versión web: FocusTimer.Core compilado a WebAssembly, interfaz en HTML/CSS/JS (wwwroot).
+       Sin Blazor y sin paquetes NuGet. Los datos viven en el navegador (localStorage): nada sale del equipo.
+       Publicar: dotnet publish src/FocusTimer.Web -c Release -o publish-web  → carpeta publish-web/wwwroot -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>FocusTimer.Web</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- Hace falta la zona horaria local: un pomodoro cuenta para el día (local) en que empezó. -->
+    <InvariantTimezone>false</InvariantTimezone>
+    <!-- Los .wasm llevan un hash en el nombre: el service worker (sw.js) los guarda para usarla sin conexión. -->
+    <WasmFingerprintAssets>true</WasmFingerprintAssets>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FocusTimer.Core\FocusTimer.Core.csproj" />
+  </ItemGroup>
+</Project>

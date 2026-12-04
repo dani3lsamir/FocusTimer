@@ -23,6 +23,19 @@ internal static partial class G
     [LibraryImport(GLib, StringMarshalling = StringMarshalling.Utf8)] public static partial void g_set_application_name(string name);
 
     [LibraryImport(Gio)] public static partial int g_application_run(nint app, int argc, nint argv);
+    [LibraryImport(Gio)] public static partial nint g_application_get_dbus_connection(nint app);
+
+    // D-Bus de sesión (local) y GVariant: solo para la señal LauncherEntry del panel (KDE Plasma, docks).
+    [LibraryImport(Gio, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int g_dbus_connection_emit_signal(nint connection, string? destination, string objectPath,
+        string interfaceName, string signalName, nint parameters, nint error);
+    [LibraryImport(GLib, StringMarshalling = StringMarshalling.Utf8)] public static partial nint g_variant_new_string(string value);
+    [LibraryImport(GLib)] public static partial nint g_variant_new_double(double value);
+    [LibraryImport(GLib)] public static partial nint g_variant_new_boolean(int value);
+    [LibraryImport(GLib)] public static partial nint g_variant_new_variant(nint value);
+    [LibraryImport(GLib)] public static partial nint g_variant_new_dict_entry(nint key, nint value);
+    [LibraryImport(GLib)] public static unsafe partial nint g_variant_new_array(nint childType, nint* children, nuint count);
+    [LibraryImport(GLib)] public static unsafe partial nint g_variant_new_tuple(nint* children, nuint count);
 }
 
 internal static partial class Gtk
@@ -159,6 +172,23 @@ internal static partial class Gtk
     [LibraryImport(Gdk)] public static partial int gdk_event_get_state(nint ev, out uint state);
     [LibraryImport(Gdk)] public static partial int gdk_event_get_button(nint ev, out uint button);
     [LibraryImport(Gdk)] public static partial void gdk_beep();
+    [LibraryImport(Gdk)] public static partial nint gdk_display_get_default();
+
+    /// <summary>Abre una URI con la aplicación predeterminada (GIO). No necesita xdg-utils.</summary>
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int gtk_show_uri_on_window(nint parent, string uri, uint timestamp, nint error);
+
+    /// <summary>
+    /// true si GTK dibuja en X11 (Cinnamon, KDE/GNOME en X11). En Wayland (KDE Plasma de CachyOS por defecto)
+    /// la ventana no puede leer ni fijar su posición, y la marca de urgencia de X11 no existe.
+    /// </summary>
+    public static unsafe bool IsX11Display()
+    {
+        nint display = gdk_display_get_default();
+        if (display == 0 || !NativeLibrary.TryLoad(Gdk, out var gdk) ||
+            !NativeLibrary.TryGetExport(gdk, "gdk_x11_display_get_type", out var getType)) return false;
+        return G.g_type_check_instance_is_a(display, ((delegate* unmanaged[Cdecl]<nuint>)getType)()) != 0;
+    }
 
     public const int Horizontal = 0, Vertical = 1;
     public const int AlignFill = 0, AlignStart = 1, AlignEnd = 2, AlignCenter = 3;

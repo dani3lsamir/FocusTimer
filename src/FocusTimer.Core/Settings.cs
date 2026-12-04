@@ -108,6 +108,7 @@ public sealed class AppSettings
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(AppSettings))]
 [JsonSerializable(typeof(ActiveCheckpoint))]
+[JsonSerializable(typeof(LiveState))]
 internal sealed partial class CoreJsonContext : JsonSerializerContext;
 
 public static class SettingsStore

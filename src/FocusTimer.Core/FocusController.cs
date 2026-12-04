@@ -42,7 +42,12 @@ public sealed class FocusController
     /// <summary>Un timer terminó (la vista de timers actualiza su fila).</summary>
     public event Action<Countdown>? TimerFinished;
 
-    public FocusController(DataPaths paths, IClock? clock = null)
+    /// <param name="resume">
+    /// Lo que estaba en marcha al cerrar (versión web: <see cref="CaptureLive"/> guardado en el navegador).
+    /// Un enfoque solo se reanuda si su checkpoint sigue ahí (si no, ya se registró); en ese caso no se
+    /// "recupera como incompleto". Las fases y timers que vencieron mientras tanto se cierran en el primer Tick.
+    /// </param>
+    public FocusController(DataPaths paths, IClock? clock = null, LiveState? resume = null)
     {
         _clock = clock ?? SystemClock.Instance;
         Paths = paths;
@@ -53,7 +58,8 @@ public sealed class FocusController
         Engine = new PomodoroEngine(_clock) { Durations = Settings.ToDurations() };
         Timers = new CountdownBoard(_clock);
 
-        string note = Recover();
+        var resumeFocus = resume?.Pomodoro is { Phase: Phase.Focus } f && f.SessionId == _checkpoint.PeekId() ? f : null;
+        string note = resumeFocus is null ? Recover() : "";
         _records = LoadRecords(out int skipped, ref note);
         if (skipped > 0) note += $" {skipped} damaged row(s) in sessions.csv were ignored (not deleted).";
         StartupNote = note.Trim();
@@ -68,7 +74,14 @@ public sealed class FocusController
             NotificationRequested?.Invoke($"⏰ {c.Label} – done", $"{DurationText.Format(c.Duration)} timer finished.");
         };
         _statsDay = Today;
+
+        if (resume?.Pomodoro is { } p && (p.Phase != Phase.Focus || p == resumeFocus) && Engine.Restore(p))
+            _lastCheckpoint = Now; // el checkpoint del enfoque reanudado sigue vigente
+        if (resume is not null) Timers.Restore(resume.Timers);
     }
+
+    /// <summary>Lo que está en marcha ahora, para reanudarlo al reabrir (ver el parámetro resume del constructor).</summary>
+    public LiveState CaptureLive() => new(Engine.Capture(), Timers.Capture());
 
     private DateTime Now => _clock.Now.DateTime;
     private DateOnly Today => DateOnly.FromDateTime(Now);

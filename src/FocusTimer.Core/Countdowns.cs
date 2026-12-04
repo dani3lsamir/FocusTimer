@@ -18,6 +18,18 @@ public sealed class Countdown
         _deadline = now + duration;
     }
 
+    internal Countdown(int id, LiveTimer t)
+    {
+        Id = id;
+        Label = t.Label;
+        Duration = t.Duration;
+        State = t.State;
+        _deadline = t.Deadline;
+        _pausedRemaining = t.PausedRemaining > t.Duration ? t.Duration : t.PausedRemaining;
+    }
+
+    internal LiveTimer Capture() => new(Label, Duration, State, _deadline, _pausedRemaining);
+
     public int Id { get; }
     public string Label { get; }
     public TimeSpan Duration { get; }
@@ -114,6 +126,21 @@ public sealed class CountdownBoard(IClock clock)
         var now = clock.Now;
         foreach (var c in _items.ToList())
             if (c.CheckDue(now)) Finished?.Invoke(c);
+    }
+
+    /// <summary>Timers en curso (en el orden en que se crearon), para reanudarlos tras cerrar.</summary>
+    public List<LiveTimer> Capture() => _items.Select(c => c.Capture()).ToList();
+
+    /// <summary>Recrea timers guardados con <see cref="Capture"/> (ignora los no válidos). Los vencidos avisan en el próximo Tick.</summary>
+    public void Restore(IEnumerable<LiveTimer> timers)
+    {
+        foreach (var t in timers)
+        {
+            if (_items.Count >= MaxTimers) break;
+            if (t.Duration < DurationText.Min || t.Duration > DurationText.Max || !Enum.IsDefined(t.State) ||
+                t.PausedRemaining < TimeSpan.Zero || string.IsNullOrWhiteSpace(t.Label)) continue;
+            _items.Add(new Countdown(_nextId++, t));
+        }
     }
 
     private Countdown? Find(int id) => _items.FirstOrDefault(c => c.Id == id);

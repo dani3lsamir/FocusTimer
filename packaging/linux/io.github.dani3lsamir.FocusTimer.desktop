@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=FocusTimer
+GenericName=Pomodoro Timer
+Comment=Offline Pomodoro timer and kitchen timers
+Exec=focustimer
+Icon=io.github.dani3lsamir.FocusTimer
+Terminal=false
+Categories=Utility;Clock;
+Keywords=pomodoro;timer;focus;productivity;
+StartupNotify=true
+StartupWMClass=Focustimer
+SingleMainWindow=true

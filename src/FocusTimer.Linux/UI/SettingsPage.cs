@@ -81,7 +81,7 @@ internal sealed class SettingsPage
             if (!Autostart.SetEnabled(on)) { _loading = true; gtk_toggle_button_set_active(_startup, Autostart.IsEnabled() ? 1 : 0); _loading = false; }
         });
         Add(box, _startup);
-        var open = Button("Open data folder", OpenDataFolder);
+        var open = Button("Open data folder", () => OpenDataFolder(window));
         gtk_widget_set_halign(open, AlignStart);
         Add(box, open);
         Add(box, WrapLabel(dataFolder, "small"));
@@ -222,11 +222,13 @@ internal sealed class SettingsPage
         SettingsChanged?.Invoke(true);
     }
 
-    private void OpenDataFolder()
+    private void OpenDataFolder(nint window)
     {
         try
         {
             Directory.CreateDirectory(_dataFolder);
+            // GIO abre el gestor de archivos predeterminado (Nemo, Dolphin, Nautilus...) sin depender de xdg-utils.
+            if (gtk_show_uri_on_window(window, new Uri(_dataFolder).AbsoluteUri, 0, 0) != 0) return;
             using var _ = Process.Start(new ProcessStartInfo("xdg-open", [_dataFolder]) { UseShellExecute = false });
         }
         catch (Exception e) { Fail("Couldn't open the folder: " + e.Message); }

@@ -20,6 +20,18 @@ public sealed class CheckpointStore(string path)
         AtomicFile.WriteAllText(Path, JsonSerializer.Serialize(cp, CoreJsonContext.Default.ActiveCheckpoint));
     }
 
+    /// <summary>Id del enfoque guardado, o null si no hay checkpoint (o está dañado).</summary>
+    public string? PeekId()
+    {
+        try
+        {
+            return File.Exists(Path)
+                ? JsonSerializer.Deserialize(File.ReadAllText(Path), CoreJsonContext.Default.ActiveCheckpoint)?.Id
+                : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
     public void Clear()
     {
         try { File.Delete(Path); } catch (IOException) { }

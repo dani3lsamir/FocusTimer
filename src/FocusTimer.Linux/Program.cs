@@ -12,8 +12,6 @@ internal static partial class LibC
 
 internal static class Program
 {
-    public const string AppId = "io.github.dani3lsamir.FocusTimer";
-
     private static int Main()
     {
         var paths = DataPaths.Default(); // ~/.local/share/FocusTimer
@@ -25,16 +23,19 @@ internal static class Program
         // Debe ir antes de la primera llamada a GTK. Respeta un valor que ya haya puesto el usuario.
         if (Environment.GetEnvironmentVariable("GDK_GL") is null) LibC.setenv("GDK_GL", "disable", 0);
 
-        G.g_set_prgname("focustimer"); // WM_CLASS: el panel de Cinnamon lo asocia al .desktop
+        // X11 (Cinnamon): WM_CLASS "focustimer"/"Focustimer" → StartupWMClass del .desktop.
+        // Wayland (KDE Plasma, GNOME): GTK usa el id de la aplicación como app_id → io.github...FocusTimer.desktop.
+        G.g_set_prgname("focustimer");
         G.g_set_application_name("FocusTimer");
         // GtkApplication = una sola instancia: abrirla otra vez trae al frente la ventana existente.
-        nint app = Gtk.gtk_application_new(AppId, 0);
+        nint app = Gtk.gtk_application_new(Desktop.AppId, 0);
         MainWindow? window = null;
         Signals.On(app, "activate", () =>
         {
             if (window is null)
             {
                 Ui.LoadCss();
+                Desktop.Init(app);
                 window = new MainWindow(app, paths);
             }
             window.Present();
