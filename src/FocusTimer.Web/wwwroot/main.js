@@ -373,51 +373,76 @@ function addNewCat() {
 // ------------------------------------------------------------------ ventanita flotante (Document Picture-in-Picture)
 // Una ventana chica, siempre encima de las demás, con el reloj y los botones. Solo Chrome y Edge de escritorio.
 
-let pip = null; // { win, phase, clock, start, pause, stop, skip, timers }
+// Minimalista: un anillo de progreso con el tiempo en el centro; los botones solo aparecen al pasar el ratón.
+let pip = null; // { win, ring, arc, time, label, main, second }
 const pipSupported = () => "documentPictureInPicture" in window;
+const RING_R = 45, RING_LEN = 2 * Math.PI * RING_R;
+const ICONS = {
+  play: "M8 5.5v13l11-6.5z",
+  pause: "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z",
+  stop: "M6.5 6.5h11v11h-11z",
+  skip: "M5 5.5v13l9-6.5zM15.5 5.5H18.5v13h-3z",
+};
 
 async function openPip() {
   if (pip) { pip.win.focus(); return; }
   let win;
   try {
-    win = await documentPictureInPicture.requestWindow({ width: 280, height: 200 });
+    win = await documentPictureInPicture.requestWindow({ width: 220, height: 220 });
   } catch (e) {
     console.warn(e);
     return;
   }
   const d = win.document;
-  const make = (tag, cls, text) => {
-    const e = d.createElement(tag);
-    if (cls) e.className = cls;
-    if (text !== undefined) e.textContent = text;
+  const NS = "http://www.w3.org/2000/svg";
+  const node = (tag, attrs = {}, ns = null) => {
+    const e = ns ? d.createElementNS(ns, tag) : d.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
     return e;
   };
   d.title = "FocusTimer";
-  const css = make("link");
-  css.rel = "stylesheet";
-  css.href = new URL("app.css", location.href).href;
-  d.head.append(css);
+  d.head.append(node("link", { rel: "stylesheet", href: new URL("app.css", location.href).href }));
   d.body.className = "pip";
 
-  const phase = make("div", "phase"), clock = make("div", "clock"), row = make("div", "pip-buttons");
-  const start = make("button", "primary", "Start"), pause = make("button", "", "Pause");
-  const stop = make("button", "", "Stop"), skip = make("button", "", "Skip break");
-  row.append(start, pause, stop, skip);
-  const timers = make("div", "pip-timers");
-  d.body.append(phase, clock, row, timers);
+  const ring = node("div", { class: "pip-ring" });
+  const svgEl = node("svg", { viewBox: "0 0 100 100", "aria-hidden": "true" }, NS);
+  const track = node("circle", { cx: 50, cy: 50, r: RING_R, class: "pip-track" }, NS);
+  const arc = node("circle", { cx: 50, cy: 50, r: RING_R, class: "pip-arc", "stroke-dasharray": RING_LEN }, NS);
+  svgEl.append(track, arc);
+  const time = node("div", { class: "pip-time" }), label = node("div", { class: "pip-label" });
+  const controls = node("div", { class: "pip-controls" });
+  const iconButton = () => {
+    const b = node("button", { class: "pip-btn" });
+    const s = node("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, NS);
+    s.append(node("path", {}, NS));
+    b.append(s);
+    return b;
+  };
+  const main = iconButton(), second = iconButton();
+  controls.append(main, second);
+  ring.append(svgEl, time, label, controls);
+  d.body.append(ring);
 
-  start.addEventListener("click", startFocus);
-  pause.addEventListener("click", () => call("TogglePause"));
-  stop.addEventListener("click", () => call("Stop"));
-  skip.addEventListener("click", () => call("SkipBreak"));
+  main.addEventListener("click", () => main.dataset.act === "start" ? startFocus() : call("TogglePause"));
+  second.addEventListener("click", () => call(second.dataset.act === "skip" ? "SkipBreak" : "Stop"));
   d.addEventListener("pointerdown", unlockAudio, { capture: true });
   d.addEventListener("keydown", e => {
     if (e.key === " " && state?.pomodoro.canPause && !e.target.closest?.("button")) { call("TogglePause"); e.preventDefault(); }
   });
   win.addEventListener("pagehide", () => { pip = null; render(); });
 
-  pip = { win, phase, clock, start, pause, stop, skip, timers };
+  pip = { win, ring, arc, time, label, main, second };
   render();
+}
+
+function setButton(b, act, icon, title, show) {
+  b.classList.toggle("hidden", !show);
+  if (b.dataset.act === act && b.dataset.icon === icon) return;
+  b.dataset.act = act;
+  b.dataset.icon = icon;
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.querySelector("path").setAttribute("d", ICONS[icon]);
 }
 
 function renderPip(s) {
@@ -426,27 +451,29 @@ function renderPip(s) {
   document.querySelector(".titlebar").classList.toggle("has-pop", supported);
   if (!pip) return;
   const p = s.pomodoro;
-  setText(pip.phase, p.phaseText);
-  pip.phase.className = $("phase").className;
-  setText(pip.clock, p.clock);
-  pip.clock.className = "clock" + (p.paused ? " paused" : "");
-  pip.start.classList.toggle("hidden", !p.canStart);
-  pip.pause.classList.toggle("hidden", !p.canPause);
-  setText(pip.pause, p.paused ? "Resume" : "Pause");
-  pip.stop.classList.toggle("hidden", !p.canStop);
-  pip.skip.classList.toggle("hidden", !p.canSkip);
 
-  // Hasta 3 timers en marcha, una línea cada uno.
-  const d = pip.win.document;
-  pip.timers.replaceChildren(...s.timers.slice(0, 3).map(t => {
-    const line = d.createElement("div");
-    line.className = t.state;
-    const label = d.createElement("span"), time = d.createElement("span");
-    label.textContent = t.label;
-    time.textContent = t.time + (t.state === "paused" ? " ⏸" : "");
-    line.append(label, time);
-    return line;
-  }));
+  // Qué muestra: el pomodoro; sin pomodoro, el timer que termina antes (el mismo del icono de la pestaña).
+  let text = p.clock, word = "ready", kind = "idle";
+  if (p.phase !== "idle") {
+    word = p.paused ? "paused" : p.phase === "focus" ? "focus" : "break";
+    kind = p.paused ? "paused" : p.phase === "focus" ? "focus" : "break";
+  } else if (s.progress !== "none") {
+    const running = s.timers.filter(t => t.state === "running");
+    const t = running.sort((a, b) => Math.abs(a.fraction - s.fraction) - Math.abs(b.fraction - s.fraction))[0];
+    if (t) { text = t.time; word = t.label; kind = "countdown"; }
+  }
+  setText(pip.time, text);
+  setText(pip.label, word);
+  pip.ring.className = "pip-ring " + kind;
+  const fraction = kind === "idle" ? 0 : Math.max(0, Math.min(1, s.fraction));
+  pip.arc.setAttribute("stroke-dashoffset", (RING_LEN * (1 - fraction)).toFixed(2));
+  pip.arc.style.opacity = fraction > 0 ? "1" : "0"; // con 0, el extremo redondeado dejaría un punto
+  pip.win.document.title = text + " · FocusTimer";
+
+  if (p.canStart) setButton(pip.main, "start", "play", "Start focus", true);
+  else setButton(pip.main, "pause", p.paused ? "play" : "pause", p.paused ? "Resume" : "Pause", p.canPause);
+  if (p.canSkip) setButton(pip.second, "skip", "skip", "Skip break", true);
+  else setButton(pip.second, "stop", "stop", "Stop", p.canStop);
 }
 
 // ------------------------------------------------------------------ avisos: notificación, sonido, título, icono
