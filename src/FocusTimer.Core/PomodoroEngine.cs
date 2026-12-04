@@ -145,6 +145,31 @@ public sealed class PomodoroEngine(IClock clock)
             ActualMinutes(), Category, Task);
     }
 
+    /// <summary>Estado para reanudar tras cerrar (versión web), o null si está en reposo.</summary>
+    public LivePomodoro? Capture() => Phase == Phase.Idle ? null :
+        new(Phase, IsPaused, _deadline, _remainingWhenPaused, PlannedDuration, _sessionId, _sessionStart, Category, Task);
+
+    /// <summary>
+    /// Reanuda un estado guardado con <see cref="Capture"/>. Solo en reposo; devuelve false si no es válido.
+    /// No cierra fases vencidas: el siguiente <see cref="Tick"/> lo hace (y avisa), igual que tras una suspensión.
+    /// </summary>
+    public bool Restore(LivePomodoro s)
+    {
+        if (Phase != Phase.Idle || s.Phase == Phase.Idle || !Enum.IsDefined(s.Phase) || s.Planned <= TimeSpan.Zero ||
+            s.RemainingWhenPaused < TimeSpan.Zero || (s.Phase == Phase.Focus && string.IsNullOrEmpty(s.SessionId)))
+            return false;
+        Phase = s.Phase;
+        IsPaused = s.Paused;
+        PlannedDuration = s.Planned;
+        _deadline = s.Deadline;
+        _remainingWhenPaused = s.RemainingWhenPaused > s.Planned ? s.Planned : s.RemainingWhenPaused;
+        _sessionId = s.SessionId ?? "";
+        _sessionStart = s.SessionStart;
+        Category = s.Category ?? "";
+        Task = s.Task ?? "";
+        return true;
+    }
+
     private int PlannedMinutes => (int)Math.Round(PlannedDuration.TotalMinutes);
 
     private double ActualMinutes() =>
