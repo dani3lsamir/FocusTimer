@@ -110,19 +110,44 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; accent-color: v
 .chip.add { border-style: dashed; color: var(--muted); }
 .chip.add:hover:not(:disabled) { color: var(--text); }
 
-/* Ventanita flotante: el mismo CSS, cargado en la ventana de Picture-in-Picture */
+/* Ventanita flotante (Picture-in-Picture): un anillo con el tiempo, sobre negro. Los botones salen al pasar el ratón. */
+html:has(body.pip) { height: 100%; }
 body.pip {
-  display: flex; flex-direction: column; justify-content: center;
-  min-height: 100vh; padding: 8px 12px; overflow: hidden; background: var(--back);
+  height: 100%; margin: 0; overflow: hidden; background: var(--back);
+  display: grid; place-items: center; user-select: none;
 }
-body.pip .phase { margin: 0; font-size: 13px; }
-body.pip .clock { font-size: min(24vw, 42vh); margin: 0 0 8px; }
-.pip-buttons { display: flex; gap: 6px; }
-.pip-buttons button { flex: 1; min-height: 32px; padding: 4px 6px; }
-.pip-timers { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
-.pip-timers div { display: flex; justify-content: space-between; gap: 8px; }
-.pip-timers div span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pip-timers .finished span:last-child { color: var(--accent); }
+.pip-ring {
+  --ring: var(--muted);
+  position: relative; width: min(100vw, 100vh); aspect-ratio: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.pip-ring.focus { --ring: var(--accent); }
+.pip-ring.break { --ring: var(--break); }
+.pip-ring.countdown { --ring: var(--timer); }
+.pip-ring > svg { position: absolute; inset: 6%; width: 88%; height: 88%; transform: rotate(-90deg); }
+.pip-track, .pip-arc { fill: none; stroke-width: 3; }
+.pip-track { stroke: var(--surface2); }
+.pip-arc { stroke: var(--ring); stroke-linecap: round; transition: stroke-dashoffset .5s linear; }
+.pip-time {
+  font-size: min(19vw, 19vh); font-weight: 200; line-height: 1; letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.pip-ring.paused .pip-time { color: var(--muted); }
+.pip-label {
+  margin-top: 4%; max-width: 56%; font-size: min(6.5vw, 6.5vh); color: var(--ring);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pip-controls {
+  position: absolute; bottom: 19%; display: flex; gap: 8px;
+  opacity: 0; transition: opacity .15s;
+}
+body.pip:hover .pip-controls, .pip-controls:focus-within { opacity: 1; }
+body.pip:hover .pip-label { opacity: 0; }
+.pip-btn {
+  width: min(14vw, 14vh); height: min(14vw, 14vh); min-height: 0; padding: 0;
+  border-radius: 50%; display: grid; place-items: center; background: var(--surface); border-color: var(--surface2);
+}
+.pip-btn svg { width: 55%; height: 55%; fill: var(--text); }
 .start { width: 100%; margin-top: 14px; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
 
