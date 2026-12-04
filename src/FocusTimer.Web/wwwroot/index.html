@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Privacidad: el navegador solo deja cargar y conectar con este mismo sitio. Ningún dato puede salir. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Offline Pomodoro timer and kitchen timers. Your data stays in your browser.">
+  <title>FocusTimer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" id="favicon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="titlebar"><span id="title">FocusTimer</span></header>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab selected" data-page="0" role="tab" title="1">Pomodoro</button>
+      <button class="tab" data-page="1" role="tab" title="2">Timers</button>
+      <button class="tab" data-page="2" role="tab" title="3">Dashboard</button>
+      <button class="tab" data-page="3" role="tab" title="4">Settings</button>
+    </nav>
+
+    <main>
+      <!-- Mensajes de arranque (cargando, error, ya abierta en otra pestaña) -->
+      <section id="splash" class="page splash">
+        <p id="splash-text" class="muted">Loading…</p>
+        <button id="splash-retry" class="hidden">Use it here</button>
+      </section>
+
+      <!-- ============================================================ Pomodoro -->
+      <section class="page hidden" data-page="0">
+        <div id="phase" class="phase">Ready</div>
+        <div id="clock" class="clock">25:00</div>
+
+        <div class="section">Category</div>
+        <div id="chips" class="chips" role="radiogroup" aria-label="Category"></div>
+
+        <label class="section" for="task">Task (optional)</label>
+        <input id="task" list="recent-tasks" maxlength="200" placeholder="What are you working on?" autocomplete="off">
+        <datalist id="recent-tasks"></datalist>
+
+        <button id="start" class="primary start">Start</button>
+        <div class="row3">
+          <button id="pause" title="Space">Pause</button>
+          <button id="stop" title="Ends the pomodoro and saves it as incomplete">Stop</button>
+          <button id="skip">Skip break</button>
+        </div>
+
+        <div id="goals" class="goals"></div>
+        <p id="status" class="small"></p>
+        <p id="notify-hint" class="small hidden">
+          Notifications are blocked for this site: you'll hear a sound instead. Allow them in the browser's site settings.
+        </p>
+      </section>
+
+      <!-- ============================================================ Timers -->
+      <section class="page hidden" data-page="1">
+        <div class="section">Quick</div>
+        <div class="row3">
+          <button data-quick="3">3 min</button>
+          <button data-quick="5">5 min</button>
+          <button data-quick="10">10 min</button>
+        </div>
+
+        <div class="section">Saved · click to start, right-click to edit or delete</div>
+        <div id="presets" class="chips"></div>
+        <p id="presets-hint" class="small">No saved timers yet. Create one below and press Save.</p>
+
+        <div class="section">New</div>
+        <div class="inputs">
+          <input id="timer-name" maxlength="30" placeholder="Name (optional): Eggs" autocomplete="off">
+          <input id="timer-duration" class="duration" maxlength="10" placeholder="10 or 6:30" autocomplete="off"
+                 inputmode="text" title="Minutes (10, 6.5), m:ss (6:30), h:mm:ss, or with a unit: 90s, 2h, 1h30m">
+        </div>
+        <div class="actions">
+          <button id="timer-start" class="primary">Start</button>
+          <button id="preset-save" title="Saves this timer above so you can start it with one click">Save</button>
+        </div>
+        <p id="timer-error" class="error"></p>
+
+        <div class="section">Running</div>
+        <p id="timers-empty" class="muted">No timers running.</p>
+        <div id="timers" class="timers"></div>
+      </section>
+
+      <!-- ============================================================ Dashboard -->
+      <section class="page hidden" data-page="2">
+        <h2>Today</h2>
+        <div class="stats">
+          <div><div id="d-focus" class="stat">0 min</div><div class="small">focus</div></div>
+          <div><div id="d-done" class="stat">0 / 8</div><div class="small">pomodoros</div></div>
+          <div><div id="d-streak" class="stat">0</div><div class="small">day streak</div></div>
+        </div>
+        <div id="d-today" class="bars"></div>
+
+        <h2 id="d-week">This week</h2>
+        <svg id="chart" class="chart" viewBox="0 0 350 160" role="img" aria-label="Focus minutes per day this week"></svg>
+        <div id="legend" class="legend"></div>
+
+        <h2>Weekly goals</h2>
+        <div id="d-goals" class="bars"></div>
+      </section>
+
+      <!-- ============================================================ Settings -->
+      <section class="page hidden" data-page="3">
+        <h2>Durations (minutes)</h2>
+        <label class="field"><span>Focus</span><input id="s-focus" type="number" min="1" max="180" inputmode="numeric"></label>
+        <label class="field"><span>Short break</span><input id="s-short" type="number" min="1" max="60" inputmode="numeric"></label>
+        <label class="field"><span>Long break</span><input id="s-long" type="number" min="1" max="120" inputmode="numeric"></label>
+        <label class="field"><span>Long break every (pomodoros)</span><input id="s-every" type="number" min="1" max="12" inputmode="numeric"></label>
+
+        <h2>Goals</h2>
+        <label class="field"><span>Daily goal (completed pomodoros)</span><input id="s-daily" type="number" min="1" max="50" inputmode="numeric"></label>
+
+        <h2>Categories</h2>
+        <div class="cats">
+          <select id="cat-list" size="5" aria-label="Categories"></select>
+          <div class="arrows">
+            <button id="cat-up" title="Move up">▲</button>
+            <button id="cat-down" title="Move down">▼</button>
+            <button id="cat-delete" title="Delete category">✕</button>
+          </div>
+        </div>
+        <div class="inputs">
+          <input id="cat-name" maxlength="40" placeholder="Category name" autocomplete="off">
+          <button id="cat-add">Add</button>
+          <button id="cat-rename">Rename</button>
+        </div>
+        <p id="cat-error" class="error"></p>
+        <label class="field"><span>Weekly goal for this category (min, 0 = none)</span><input id="cat-weekly" type="number" min="0" max="10080" step="30" inputmode="numeric"></label>
+        <p class="small">Renaming or deleting doesn't change the CSV: past sessions keep counting.</p>
+
+        <h2>Alerts</h2>
+        <label class="check"><input id="s-sound" type="checkbox"> Sound when a pomodoro or timer ends</label>
+        <button id="s-notify" class="hidden">Allow notifications</button>
+        <p class="small">Keep this tab open (it can be in the background) to get the alerts.</p>
+
+        <h2>Your data</h2>
+        <div class="actions">
+          <button id="export">Export sessions.csv</button>
+          <button id="import">Import sessions.csv</button>
+          <input id="import-file" class="hidden" type="file" accept=".csv,text/csv">
+        </div>
+        <p id="data-message" class="small"></p>
+        <p class="small">100% offline: your sessions and settings stay in this browser, on this device.
+          Nothing is sent anywhere. sessions.csv is the export (it opens in Excel or LibreOffice)
+          and can be imported in another browser or in the desktop app's data folder.</p>
+        <p class="small">Shortcuts: 1–4 switch tabs, Space pauses the pomodoro, Enter starts.</p>
+      </section>
+    </main>
+  </div>
+
+  <div id="menu" class="menu hidden" role="menu">
+    <button id="menu-edit" role="menuitem">Edit below</button>
+    <button id="menu-delete" role="menuitem">Delete</button>
+  </div>
+</body>
+</html>

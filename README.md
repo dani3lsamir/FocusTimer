@@ -1,6 +1,6 @@
 # FocusTimer
 
-Temporizador **Pomodoro** personal para Windows y Linux (Mint, CachyOS/Arch): registra tu tiempo de enfoque y muestra si cumples tus metas.
+Temporizador **Pomodoro** personal para Windows, Linux (Mint, CachyOS/Arch) y **la web**: registra tu tiempo de enfoque y muestra si cumples tus metas.
 Pequeño, **100 % sin conexión** y con muy poca memoria. Hecho en C# + .NET 10 + WinForms, sin paquetes NuGet en la app. **La interfaz está en inglés.**
 
 ## Qué hace
@@ -181,6 +181,45 @@ El binario necesita glibc 2.34 o posterior (Mint 21+, Ubuntu 22.04+, Debian 12+,
 Para que funcione en las dos distros, compílalo en la más antigua de las que vayas a usar (p. ej. en Mint):
 un binario compilado con un glibc más nuevo puede no arrancar en uno más viejo.
 
+## Web (GitHub Pages)
+
+La misma app en el navegador: **https://dani3lsamir.github.io/FocusTimer/** (en el PC y en el móvil).
+Usa la **misma lógica en C#** (`FocusTimer.Core`, con los mismos tests) compilada a **WebAssembly**, sin Blazor y
+sin paquetes NuGet. La interfaz es HTML/CSS/JS con el mismo tema AMOLED.
+
+- **Tus datos se quedan en tu navegador** (en ese dispositivo): no hay servidor, cuenta ni sincronización.
+  Una política de seguridad (CSP) impide al navegador enviar nada a otro sitio.
+  *Export sessions.csv* descarga tus sesiones (el mismo formato que en escritorio) e *Import sessions.csv* las añade
+  sin duplicar, por ejemplo para pasar tus datos de otro navegador o de la app de escritorio.
+- **Funciona sin conexión** después de la primera visita, y se puede **instalar como app**
+  (Chrome/Edge: icono de instalar en la barra de direcciones; Android: *Añadir a pantalla de inicio*).
+- **Recargar la página no corta nada**: el pomodoro y los timers siguen donde estaban. Si alguno terminó con la pestaña
+  cerrada, se registra con su hora real de fin y se avisa al volver.
+- **Avisos**: notificación del navegador (se pide permiso al pulsar *Start*) y un sonido (desactivable en *Settings*).
+  Para recibirlos a su hora, la pestaña tiene que seguir abierta, aunque sea en segundo plano. Si intentas cerrarla con algo
+  en marcha, el navegador te pregunta.
+- **Título e icono de la pestaña**: el título muestra los minutos restantes y el icono, un anillo de progreso
+  (naranja en enfoque, amarillo en descanso, gris en pausa). Un «●» en el título marca un aviso que aún no has visto.
+- Solo se abre en **una pestaña a la vez** (como la app de escritorio, que no abre dos copias).
+- **Atajos**: `1` … `4` cambian de pestaña y `Espacio` pausa (no se usan `Ctrl+1…4` porque el navegador ya los usa).
+- Primera carga: unos 2 MB comprimidos (el runtime de .NET); después sale de la caché.
+
+**Publicarla**: el workflow `.github/workflows/pages.yml` pasa los tests y la publica en cada push a `main` que toque
+la web o `Core` (o a mano, desde *Actions*). Solo hay que activarlo una vez en el repositorio:
+*Settings → Pages → Build and deployment → Source: **GitHub Actions***.
+
+**Probarla en local**:
+
+```bash
+dotnet publish src/FocusTimer.Web -c Release -o publish-web
+```
+
+```bash
+cd publish-web/wwwroot && python3 -m http.server 8080
+```
+
+y abre `http://localhost:8080`.
+
 ## Dónde se guardan los datos
 
 Todo vive en **`%LOCALAPPDATA%\FocusTimer\`** (en Linux, `~/.local/share/FocusTimer/`) (botón *Open data folder* en Settings). Nada se guarda en este repositorio.
@@ -208,6 +247,8 @@ Si un corte deja una línea a medias, esa fila se ignora y las demás siguen int
   No hay actualizaciones automáticas, telemetría, informes de errores, ni fuentes o imágenes descargadas.
   Un test (`NoNetworkTests`) falla si alguien añade código de red o un paquete NuGet a la app.
 - **Ningún dato sale de tu PC.** Los errores inesperados solo se escriben en `error.log`, en tu carpeta de datos.
+- La versión web guarda todo en el almacenamiento del navegador y su CSP solo permite conectar con su propio sitio
+  (de donde descarga la app). No hay analítica, cookies ni recursos de terceros.
 - En Linux usa D-Bus de sesión (un canal local del escritorio, no de red) para las notificaciones, el progreso en el panel
   y para no abrirse dos veces.
 - En Windows, lo único que la app escribe fuera de su carpeta de datos son dos claves del registro, solo de tu usuario (HKCU):
@@ -253,6 +294,7 @@ cero dependencias y el temporizador de la UI a 2 Hz solo mientras corre (cada 30
 src/FocusTimer.Core   Lógica sin UI (net10.0): temporizador, CSV, ajustes, metas, racha. Corre en cualquier SO.
 src/FocusTimer.App    WinForms (net10.0-windows): ventana, gráfico GDI+, interop con Windows (Native/).
 src/FocusTimer.Linux  GTK 3 por P/Invoke (net10.0, NativeAOT): la misma ventana para Linux, gráficos con Cairo.
+src/FocusTimer.Web    WebAssembly (net10.0): Core en el navegador; wwwroot/ con la interfaz HTML/CSS/JS, service worker y manifiesto.
 packaging/            Paquetes de Linux: build.sh (.deb, pacman, .tar.gz), arch/PKGBUILD, linux/ (.desktop, AppStream, install.sh).
 tests/FocusTimer.Tests  xUnit: máquina de estados, CSV, metas/racha, medianoche, recuperación y "sin red".
 scripts/measure-ram.ps1  Medición de memoria.
