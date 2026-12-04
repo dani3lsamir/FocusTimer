@@ -1,6 +1,6 @@
 # FocusTimer
 
-Temporizador **Pomodoro** personal para Windows: registra tu tiempo de enfoque y muestra si cumples tus metas.
+Temporizador **Pomodoro** personal para Windows y Linux (Mint, CachyOS/Arch): registra tu tiempo de enfoque y muestra si cumples tus metas.
 Pequeño, **100 % sin conexión** y con muy poca memoria. Hecho en C# + .NET 10 + WinForms, sin paquetes NuGet en la app. **La interfaz está en inglés.**
 
 ## Qué hace
@@ -91,10 +91,16 @@ También compila desde Linux o macOS (`EnableWindowsTargeting`), aunque allí so
 
 Si ya está abierta y la vuelves a lanzar, se trae al frente la ventana existente. Nunca hay dos copias a la vez.
 
-## Linux (Mint 22 / Cinnamon)
+## Linux: Linux Mint y CachyOS / Arch
 
 Hay una versión nativa para Linux con las mismas funciones y el mismo aspecto, hecha con **GTK 3**
-(la biblioteca gráfica de Cinnamon) y sin paquetes NuGet. Comparte con Windows toda la lógica (`FocusTimer.Core`).
+y sin paquetes NuGet. Comparte con Windows toda la lógica (`FocusTimer.Core`).
+Se compila como **binario nativo (NativeAOT, ~4 MB)**: **no hace falta instalar .NET**, solo GTK 3,
+que ya viene con el escritorio. El mismo binario sirve para todas las distribuciones.
+
+Preparada para:
+- **Linux Mint 22 (Cinnamon, X11)**, base Ubuntu 24.04.
+- **CachyOS / Arch (KDE Plasma)**, en X11 y en **Wayland**. También debería ir bien en GNOME, XFCE, Hyprland, etc.
 
 | Pomodoro | Timers | Dashboard | Settings |
 |---|---|---|---|
@@ -102,32 +108,78 @@ Hay una versión nativa para Linux con las mismas funciones y el mismo aspecto, 
 
 *Capturas de la versión de Linux con datos de ejemplo.*
 
-**Instalar** (solo para tu usuario, sin `sudo` salvo el runtime):
+### Instalar
+
+Los paquetes se generan con `packaging/build.sh` (ver *Compilar los paquetes*) y quedan en `dist/`.
+
+**Linux Mint / Ubuntu / Debian** (`.deb`):
 
 ```bash
-sudo apt install dotnet-runtime-10.0
+sudo apt install ./focustimer_1.1.0-1_amd64.deb
 ```
+
+**CachyOS / Arch / Manjaro / EndeavourOS** (paquete de pacman):
 
 ```bash
-tar xzf FocusTimer-linux-x64.tar.gz && cd FocusTimer-linux-x64 && ./install.sh
+sudo pacman -U focustimer-1.1.0-1-x86_64.pkg.tar.zst
 ```
 
-Después ábrela desde el menú (busca «FocusTimer»). `./install.sh --uninstall` la quita y conserva tus datos.
+O compílalo e instálalo directamente desde el repositorio (necesita `dotnet-sdk` solo para compilar; `makepkg` lo instala):
 
-**En Linux:**
-- Notificación del escritorio al terminar (libnotify) y el botón de la lista de ventanas se marca hasta que abras la ventana.
-- Progreso en el botón de la lista de ventanas de Cinnamon (libxapp). Cinnamon no admite colores: es la misma barra en enfoque, descanso y pausa.
+```bash
+cd packaging/arch && makepkg -si
+```
+
+**Cualquier distribución, solo para tu usuario y sin `sudo`** (`.tar.gz`):
+
+```bash
+tar xzf FocusTimer-1.1.0-linux-x64.tar.gz && cd FocusTimer-1.1.0-linux-x64 && ./install.sh
+```
+
+Después ábrela desde el menú (busca «FocusTimer») o con `focustimer`.
+
+**Desinstalar** (tus datos en `~/.local/share/FocusTimer/` se conservan):
+`sudo apt remove focustimer` · `sudo pacman -R focustimer` · `./install.sh --uninstall`.
+Si tenías *Start at login* activado con el paquete, desactívalo antes en *Settings*
+(o borra `~/.config/autostart/focustimer.desktop`).
+
+**¿Venías de la versión 1.0?** (instalada con el `install.sh` antiguo en `~/.local/bin`): el `install.sh` nuevo la reemplaza.
+Si en su lugar instalas el `.deb`, quita antes la copia antigua con `./install.sh --uninstall` del `.tar.gz` nuevo,
+para no tener dos entradas en el menú. Tus datos no se tocan.
+
+### En Linux
+
+- **Notificación del escritorio** al terminar (libnotify). En KDE Plasma y GNOME aparece con el nombre e icono de la app.
+  Sin servidor de notificaciones, suena un pitido.
+- **Progreso en el panel**: en Cinnamon, en el botón de la lista de ventanas (libxapp); en **KDE Plasma**,
+  en el botón del gestor de tareas (también vale para Dash to Dock y Plank). Muestra el tiempo restante.
+  Ninguno de los dos admite colores: es la misma barra en enfoque, descanso y pausa.
+- **Aviso de atención**: el botón del panel se marca hasta que abras la ventana. En Cinnamon/X11 con la marca de urgencia
+  de la ventana; en KDE Plasma también en **Wayland**.
 - *Start at login* crea `~/.config/autostart/focustimer.desktop`.
-- Abrirla otra vez trae al frente la ventana existente.
+- Abrirla otra vez trae al frente la ventana existente (en Wayland, KDE puede marcar el botón en lugar de traerla al frente:
+  es su protección contra robo de foco).
+- La ventana recuerda su posición en X11. En Wayland la coloca el compositor (Wayland no deja a las apps elegir su posición).
 - Datos en **`~/.local/share/FocusTimer/`**, con los mismos archivos que en Windows.
-- Memoria medida: **14 MB** privados en reposo y **20 MB** con un pomodoro y dos timers. El RSS es de unos 70–77 MB,
-  pero la mayor parte son bibliotecas de GTK compartidas con el resto del escritorio.
+- **Memoria** (medida con la misma prueba): **9 MB** privados en reposo y con un pomodoro en marcha,
+  frente a 14–16 MB de la versión 1.0, que usaba el runtime de .NET. El RSS baja de ~70 MB a **~44 MB**;
+  la mayor parte son bibliotecas de GTK compartidas con el resto del escritorio.
 
-**Compilar** (en Linux, con `sudo apt install dotnet-sdk-10.0`):
+### Compilar los paquetes
+
+Necesitas el **SDK de .NET 10** (o más reciente) y `gcc` o `clang`:
+en Mint, `sudo apt install dotnet-sdk-10.0 gcc`; en CachyOS, `sudo pacman -S --needed dotnet-sdk base-devel`.
 
 ```bash
-dotnet publish src/FocusTimer.Linux -c Release -r linux-x64 -o publish-linux
+packaging/build.sh
 ```
+
+Pasa los tests y deja en `dist/` el `.deb`, el `.tar.gz` y, si existe `makepkg` (CachyOS/Arch), el `.pkg.tar.zst`,
+junto con `SHA256SUMS`. Para solo el binario: `dotnet publish src/FocusTimer.Linux -c Release -r linux-x64 -o publish-linux`.
+
+El binario necesita glibc 2.34 o posterior (Mint 21+, Ubuntu 22.04+, Debian 12+, cualquier Arch actual).
+Para que funcione en las dos distros, compílalo en la más antigua de las que vayas a usar (p. ej. en Mint):
+un binario compilado con un glibc más nuevo puede no arrancar en uno más viejo.
 
 ## Dónde se guardan los datos
 
@@ -156,7 +208,8 @@ Si un corte deja una línea a medias, esa fila se ignora y las demás siguen int
   No hay actualizaciones automáticas, telemetría, informes de errores, ni fuentes o imágenes descargadas.
   Un test (`NoNetworkTests`) falla si alguien añade código de red o un paquete NuGet a la app.
 - **Ningún dato sale de tu PC.** Los errores inesperados solo se escriben en `error.log`, en tu carpeta de datos.
-- En Linux usa D-Bus de sesión (un canal local del escritorio, no de red) para las notificaciones y para no abrirse dos veces.
+- En Linux usa D-Bus de sesión (un canal local del escritorio, no de red) para las notificaciones, el progreso en el panel
+  y para no abrirse dos veces.
 - En Windows, lo único que la app escribe fuera de su carpeta de datos son dos claves del registro, solo de tu usuario (HKCU):
   - `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\FocusTimer`: solo si activas *Start with Windows*.
   - `HKCU\Software\Classes\AppUserModelId\FocusTimer.App`: nombre e icono para que Windows muestre las notificaciones.
@@ -199,7 +252,8 @@ cero dependencias y el temporizador de la UI a 2 Hz solo mientras corre (cada 30
 ```
 src/FocusTimer.Core   Lógica sin UI (net10.0): temporizador, CSV, ajustes, metas, racha. Corre en cualquier SO.
 src/FocusTimer.App    WinForms (net10.0-windows): ventana, gráfico GDI+, interop con Windows (Native/).
-src/FocusTimer.Linux  GTK 3 por P/Invoke (net10.0): la misma ventana para Linux, gráficos con Cairo.
+src/FocusTimer.Linux  GTK 3 por P/Invoke (net10.0, NativeAOT): la misma ventana para Linux, gráficos con Cairo.
+packaging/            Paquetes de Linux: build.sh (.deb, pacman, .tar.gz), arch/PKGBUILD, linux/ (.desktop, AppStream, install.sh).
 tests/FocusTimer.Tests  xUnit: máquina de estados, CSV, metas/racha, medianoche, recuperación y "sin red".
 scripts/measure-ram.ps1  Medición de memoria.
 ```

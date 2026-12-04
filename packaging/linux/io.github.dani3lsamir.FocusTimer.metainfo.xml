@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dani3lsamir.FocusTimer</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>FocusTimer</name>
+  <summary>Offline Pomodoro timer and kitchen timers</summary>
+  <developer id="io.github.dani3lsamir">
+    <name>dani3lsamir</name>
+  </developer>
+  <description>
+    <p>
+      A small Pomodoro timer that logs your focus time and shows whether you are meeting your goals.
+      It works completely offline and uses very little memory.
+    </p>
+    <ul>
+      <li>Pomodoro with configurable focus, short break and long break</li>
+      <li>Several named kitchen timers at once, with saved presets</li>
+      <li>Daily and weekly goals, a dashboard with a weekly chart and a streak</li>
+      <li>Sessions are stored in a plain CSV file that opens in LibreOffice</li>
+      <li>Desktop notifications and progress on the panel button (Cinnamon and KDE Plasma)</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.dani3lsamir.FocusTimer.desktop</launchable>
+  <url type="homepage">https://github.com/dani3lsamir/FocusTimer</url>
+  <provides>
+    <binary>focustimer</binary>
+  </provides>
+  <categories>
+    <category>Utility</category>
+    <category>Clock</category>
+  </categories>
+  <keywords>
+    <keyword>pomodoro</keyword>
+    <keyword>timer</keyword>
+    <keyword>focus</keyword>
+  </keywords>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.1.0" date="2026-12-04">
+      <description>
+        <p>Native Linux packages for Linux Mint and CachyOS/Arch. No .NET runtime needed. Panel progress and attention marks on KDE Plasma, also on Wayland.</p>
+      </description>
+    </release>
+  </releases>
+</component>

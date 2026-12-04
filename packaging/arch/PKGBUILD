@@ -1,0 +1,41 @@
+# Maintainer: dani3lsamir
+# Package for CachyOS / Arch Linux (and Manjaro, EndeavourOS...).
+# Builds from the repository this file lives in:
+#   cd packaging/arch && makepkg -si
+# The result is a native binary (NativeAOT): the .NET SDK is only needed to build, not to run.
+
+pkgname=focustimer
+pkgver=1.1.0
+pkgrel=1
+pkgdesc='Offline Pomodoro timer and kitchen timers (GTK 3)'
+arch=('x86_64')
+url='https://github.com/dani3lsamir/FocusTimer'
+license=('MIT')
+depends=('gtk3' 'glib2' 'glibc' 'libnotify')
+optdepends=('xapp: progress on the window list button in Cinnamon')
+makedepends=('dotnet-sdk>=10' 'gcc')
+# The binary is already stripped by the .NET build; no -debug package.
+options=('!strip' '!debug' '!lto')
+
+_id=io.github.dani3lsamir.FocusTimer
+_repo="$(realpath "$startdir/../..")"
+
+build() {
+  cd "$_repo"
+  export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1
+  dotnet publish src/FocusTimer.Linux -c Release -r linux-x64 \
+    -p:Version="$pkgver" -o "$srcdir/publish"
+}
+
+check() {
+  # Exactly what the app needs at run time: glibc and nothing from .NET.
+  ! LC_ALL=C readelf -d "$srcdir/publish/FocusTimer" | grep -qi 'libcoreclr\|libhostfxr'
+}
+
+package() {
+  install -Dm755 "$srcdir/publish/FocusTimer" "$pkgdir/usr/bin/focustimer"
+  install -Dm644 "$_repo/packaging/linux/$_id.desktop" "$pkgdir/usr/share/applications/$_id.desktop"
+  install -Dm644 "$_repo/packaging/linux/$_id.metainfo.xml" "$pkgdir/usr/share/metainfo/$_id.metainfo.xml"
+  install -Dm644 "$_repo/src/FocusTimer.Linux/Assets/focustimer.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/$_id.png"
+  install -Dm644 "$_repo/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
