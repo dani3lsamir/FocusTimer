@@ -43,6 +43,13 @@ body {
   padding-top: env(safe-area-inset-top);
 }
 #title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.titlebar { position: relative; }
+.titlebar.has-pop { padding-left: 96px; padding-right: 96px; }
+.pop {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  min-height: 28px; padding: 3px 8px; font-size: 12.5px; font-weight: 400; color: var(--muted);
+}
+.pop:hover { color: var(--text); }
 
 .tabs { display: grid; grid-template-columns: repeat(4, 1fr); position: sticky; top: 0; background: var(--back); z-index: 2; }
 .tab {
@@ -100,6 +107,22 @@ input[type=checkbox] { width: 18px; height: 18px; min-height: 0; accent-color: v
 .clock.paused { color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip.selected { background: var(--accent); color: #000; border-color: var(--accent); }
+.chip.add { border-style: dashed; color: var(--muted); }
+.chip.add:hover:not(:disabled) { color: var(--text); }
+
+/* Ventanita flotante: el mismo CSS, cargado en la ventana de Picture-in-Picture */
+body.pip {
+  display: flex; flex-direction: column; justify-content: center;
+  min-height: 100vh; padding: 8px 12px; overflow: hidden; background: var(--back);
+}
+body.pip .phase { margin: 0; font-size: 13px; }
+body.pip .clock { font-size: min(24vw, 42vh); margin: 0 0 8px; }
+.pip-buttons { display: flex; gap: 6px; }
+.pip-buttons button { flex: 1; min-height: 32px; padding: 4px 6px; }
+.pip-timers { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
+.pip-timers div { display: flex; justify-content: space-between; gap: 8px; }
+.pip-timers div span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pip-timers .finished span:last-child { color: var(--accent); }
 .start { width: 100%; margin-top: 14px; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
 

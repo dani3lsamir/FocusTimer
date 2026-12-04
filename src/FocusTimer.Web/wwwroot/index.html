@@ -18,7 +18,11 @@
 </head>
 <body>
   <div id="app" class="app">
-    <header class="titlebar"><span id="title">FocusTimer</span></header>
+    <header class="titlebar">
+      <span id="title">FocusTimer</span>
+      <!-- Ventanita flotante (Chrome y Edge de escritorio); oculto donde no existe -->
+      <button id="pop" class="pop hidden" title="Small window that stays on top of your other windows">⧉ Pop out</button>
+    </header>
 
     <nav class="tabs" role="tablist">
       <button class="tab selected" data-page="0" role="tab" title="1">Pomodoro</button>
@@ -41,6 +45,12 @@
 
         <div class="section">Category</div>
         <div id="chips" class="chips" role="radiogroup" aria-label="Category"></div>
+        <div id="new-cat" class="inputs hidden">
+          <input id="new-cat-name" maxlength="40" placeholder="New category name" autocomplete="off" aria-label="New category name">
+          <button id="new-cat-add" class="primary">Add</button>
+          <button id="new-cat-cancel" title="Cancel">✕</button>
+        </div>
+        <p id="new-cat-error" class="error"></p>
 
         <label class="section" for="task">Task (optional)</label>
         <input id="task" list="recent-tasks" maxlength="200" placeholder="What are you working on?" autocomplete="off">

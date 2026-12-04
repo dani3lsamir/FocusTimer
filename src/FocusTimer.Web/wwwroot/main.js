@@ -121,7 +121,10 @@ function render() {
   $("phase").className = "phase" + (p.paused ? "" : p.phase === "focus" ? " focus" : p.phase === "idle" ? "" : " break");
   setText($("clock"), p.clock);
   $("clock").classList.toggle("paused", p.paused);
-  renderChips(s.categories, p.categoryId, p.phase === "focus");
+  const focusing = p.phase === "focus";
+  if (chosenCat && !s.categories.some(c => c.id === chosenCat)) chosenCat = null;
+  renderChips(s.categories, focusing ? p.categoryId : chosenCat ?? p.categoryId, focusing);
+  setText($("new-cat-error"), newCatOpen() ? notes.cat : "");
   if (document.activeElement !== $("task")) $("task").value = p.task;
   $("task").disabled = p.phase === "focus";
   renderList($("recent-tasks"), s.recentTasks, t => { const o = document.createElement("option"); o.value = t; return o; });
@@ -144,6 +147,8 @@ function render() {
 
   // Ajustes
   renderSettings(s);
+
+  renderPip(s);
 }
 
 const textCache = new WeakMap();
@@ -172,8 +177,18 @@ function el(tag, cls, text) {
 
 const colorClass = i => i >= 0 ? "c" + (i % 8) : "cX";
 
+// Categoría elegida en los chips (antes de empezar); null = la del último pomodoro.
+let chosenCat = null;
+
 function renderChips(categories, selected, disabled) {
-  renderList($("chips"), categories.map(c => ({ ...c, selected: c.id === selected, disabled })), c => {
+  const items = categories.map(c => ({ ...c, selected: c.id === selected, disabled }));
+  renderList($("chips"), [...items, { add: true, disabled }], c => {
+    if (c.add) {
+      const add = el("button", "chip add", "+ New");
+      add.title = "Create a category";
+      add.disabled = c.disabled;
+      return add;
+    }
     const b = el("button", "chip" + (c.selected ? " selected" : ""), c.name);
     b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", c.selected);
@@ -330,6 +345,110 @@ function showPage(index) {
   if (index === 2 && api) call("State", true); // el panel se dibuja con datos frescos
 }
 
+// ------------------------------------------------------------------ categoría nueva desde la pestaña Pomodoro
+
+const newCatOpen = () => !$("new-cat").classList.contains("hidden");
+
+function openNewCat() {
+  notes.cat = "";
+  $("new-cat").classList.remove("hidden");
+  $("new-cat-name").focus();
+  render();
+}
+
+function closeNewCat() {
+  notes.cat = "";
+  $("new-cat-name").value = "";
+  $("new-cat").classList.add("hidden");
+  render();
+}
+
+function addNewCat() {
+  call("CategoryAdd", $("new-cat-name").value);
+  if (state.error) { $("new-cat-name").focus(); return; }
+  chosenCat = selectedCat = state.categories[state.categories.length - 1].id;
+  closeNewCat();
+}
+
+// ------------------------------------------------------------------ ventanita flotante (Document Picture-in-Picture)
+// Una ventana chica, siempre encima de las demás, con el reloj y los botones. Solo Chrome y Edge de escritorio.
+
+let pip = null; // { win, phase, clock, start, pause, stop, skip, timers }
+const pipSupported = () => "documentPictureInPicture" in window;
+
+async function openPip() {
+  if (pip) { pip.win.focus(); return; }
+  let win;
+  try {
+    win = await documentPictureInPicture.requestWindow({ width: 280, height: 200 });
+  } catch (e) {
+    console.warn(e);
+    return;
+  }
+  const d = win.document;
+  const make = (tag, cls, text) => {
+    const e = d.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  d.title = "FocusTimer";
+  const css = make("link");
+  css.rel = "stylesheet";
+  css.href = new URL("app.css", location.href).href;
+  d.head.append(css);
+  d.body.className = "pip";
+
+  const phase = make("div", "phase"), clock = make("div", "clock"), row = make("div", "pip-buttons");
+  const start = make("button", "primary", "Start"), pause = make("button", "", "Pause");
+  const stop = make("button", "", "Stop"), skip = make("button", "", "Skip break");
+  row.append(start, pause, stop, skip);
+  const timers = make("div", "pip-timers");
+  d.body.append(phase, clock, row, timers);
+
+  start.addEventListener("click", startFocus);
+  pause.addEventListener("click", () => call("TogglePause"));
+  stop.addEventListener("click", () => call("Stop"));
+  skip.addEventListener("click", () => call("SkipBreak"));
+  d.addEventListener("pointerdown", unlockAudio, { capture: true });
+  d.addEventListener("keydown", e => {
+    if (e.key === " " && state?.pomodoro.canPause && !e.target.closest?.("button")) { call("TogglePause"); e.preventDefault(); }
+  });
+  win.addEventListener("pagehide", () => { pip = null; render(); });
+
+  pip = { win, phase, clock, start, pause, stop, skip, timers };
+  render();
+}
+
+function renderPip(s) {
+  const supported = pipSupported();
+  $("pop").classList.toggle("hidden", !supported);
+  document.querySelector(".titlebar").classList.toggle("has-pop", supported);
+  if (!pip) return;
+  const p = s.pomodoro;
+  setText(pip.phase, p.phaseText);
+  pip.phase.className = $("phase").className;
+  setText(pip.clock, p.clock);
+  pip.clock.className = "clock" + (p.paused ? " paused" : "");
+  pip.start.classList.toggle("hidden", !p.canStart);
+  pip.pause.classList.toggle("hidden", !p.canPause);
+  setText(pip.pause, p.paused ? "Resume" : "Pause");
+  pip.stop.classList.toggle("hidden", !p.canStop);
+  pip.skip.classList.toggle("hidden", !p.canSkip);
+
+  // Hasta 3 timers en marcha, una línea cada uno.
+  const d = pip.win.document;
+  pip.timers.replaceChildren(...s.timers.slice(0, 3).map(t => {
+    const line = d.createElement("div");
+    line.className = t.state;
+    const label = d.createElement("span"), time = d.createElement("span");
+    label.textContent = t.label;
+    time.textContent = t.time + (t.state === "paused" ? " ⏸" : "");
+    line.append(label, time);
+    return line;
+  }));
+}
+
 // ------------------------------------------------------------------ avisos: notificación, sonido, título, icono
 
 function alertUser(title, body) {
@@ -432,6 +551,13 @@ function hideMenu() { $("menu").classList.add("hidden"); menuIndex = -1; }
 
 // ------------------------------------------------------------------ eventos
 
+function startFocus() {
+  askNotifications();
+  const chosen = document.querySelector("#chips .chip.selected")?.dataset.id ?? "";
+  call("Start", chosen, $("task").value);
+  $("task").blur();
+}
+
 function isTyping() {
   const a = document.activeElement;
   return a && (a.tagName === "INPUT" || a.tagName === "SELECT" || a.tagName === "TEXTAREA");
@@ -444,20 +570,23 @@ function wire() {
   for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => showPage(Number(t.dataset.page)));
 
   // Pomodoro
-  const startFocus = () => {
-    askNotifications();
-    const chosen = document.querySelector("#chips .chip.selected")?.dataset.id ?? "";
-    call("Start", chosen, $("task").value);
-    $("task").blur();
-  };
   $("chips").addEventListener("click", e => {
     const b = e.target.closest(".chip");
     if (!b || b.disabled) return;
-    for (const c of $("chips").children) {
+    if (b.classList.contains("add")) { newCatOpen() ? closeNewCat() : openNewCat(); return; }
+    chosenCat = b.dataset.id;
+    for (const c of $("chips").querySelectorAll(".chip:not(.add)")) {
       c.classList.toggle("selected", c === b);
       c.setAttribute("aria-checked", c === b);
     }
   });
+  $("new-cat-add").addEventListener("click", addNewCat);
+  $("new-cat-cancel").addEventListener("click", closeNewCat);
+  $("new-cat-name").addEventListener("keydown", e => {
+    if (e.key === "Enter") addNewCat();
+    else if (e.key === "Escape") closeNewCat();
+  });
+  $("pop").addEventListener("click", openPip);
   $("start").addEventListener("click", startFocus);
   $("task").addEventListener("keydown", e => { if (e.key === "Enter") startFocus(); });
   $("pause").addEventListener("click", () => call("TogglePause"));

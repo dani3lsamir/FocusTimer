@@ -200,6 +200,9 @@ sin paquetes NuGet. La interfaz es HTML/CSS/JS con el mismo tema AMOLED.
   en marcha, el navegador te pregunta.
 - **Título e icono de la pestaña**: el título muestra los minutos restantes y el icono, un anillo de progreso
   (naranja en enfoque, amarillo en descanso, gris en pausa). Un «●» en el título marca un aviso que aún no has visto.
+- **Ventanita flotante** (*⧉ Pop out*, arriba a la derecha): una ventana chica, siempre encima de las demás, con el reloj,
+  *Pause*/*Stop* y hasta 3 timers en marcha. Solo en Chrome y Edge de escritorio (en el resto el botón no aparece).
+- **Categorías nuevas** desde la pestaña Pomodoro con *+ New*, junto a las demás (o en *Settings → Categories*).
 - Solo se abre en **una pestaña a la vez** (como la app de escritorio, que no abre dos copias).
 - **Atajos**: `1` … `4` cambian de pestaña y `Espacio` pausa (no se usan `Ctrl+1…4` porque el navegador ya los usa).
 - Primera carga: unos 2 MB comprimidos (el runtime de .NET); después sale de la caché.
