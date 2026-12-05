@@ -202,6 +202,26 @@ body.pip:hover .pip-label { opacity: 0; }
 .arrows button { width: 44px; }
 #s-notify { margin: 4px 0; }
 
+/* Pie: autor y redes */
+.credit {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 6px 16px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--surface2); color: var(--muted); font-size: 12.5px;
+}
+.social { display: flex; gap: 2px; }
+.social a {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  color: var(--muted); transition: color .15s, background .15s;
+}
+.social a:hover { color: var(--text); background: var(--surface); }
+.social a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--text); }
+.social svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.social svg .dot { fill: currentColor; }
+.page { padding-bottom: 24px; }
+
 /* Menú contextual de los timers guardados */
 .menu {
   position: fixed; z-index: 10; display: flex; flex-direction: column; min-width: 160px;
